@@ -4,6 +4,7 @@ import { auth } from '@/auth/auth'
 import { aiFailureResponse } from '@/lib/ai/routeFailure'
 import { essayPromptDraftSchema } from '@/lib/essays/essayPromptDraft'
 import { reviewEssayPrompt } from '@/lib/essays/essayPromptReview'
+import { draftHash } from '@/lib/essays/essayPromptStore'
 import { buildEssayRubric } from '@/lib/essays/essayRubric'
 import { loadPlannedEssayUnits } from '@/lib/essays/plannedEssayUnits'
 
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const review = await reviewEssayPrompt({ segment: input.segment, gradeYear: input.gradeYear, bimester: input.bimester, draft: input.draft, rubric })
-    return NextResponse.json({ review })
+    return NextResponse.json({ review: { ...review, draftHash: draftHash(input.draft), reviewedAt: new Date().toISOString() } })
   } catch (error) {
     return aiFailureResponse(error, 'A revisão da IA não passou na validação. Nada foi alterado; tente revisar de novo.')
   }

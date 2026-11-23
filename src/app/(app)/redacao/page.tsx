@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { auth } from '@/auth/auth'
 import { ESSAY_GENRES } from '@/lib/essays/essayPromptGenerator'
 import EssayPromptStudio from './essay-prompt-studio'
+import { currentUserByEmail, listEssayPrompts } from '@/lib/essays/essayPromptStore'
 import { buildEssayRubric, ENEM_ESSAY_LEVELS, type EssaySegment } from '@/lib/essays/essayRubric'
 import type { ClassifiedEssaySkill } from '@/lib/essays/essaySkillClassifier'
 import { loadPlannedEssayUnits } from '@/lib/essays/plannedEssayUnits'
@@ -36,10 +37,11 @@ function SkillChips({ skills, tone }: { skills: ClassifiedEssaySkill[]; tone: 's
   </ul>
 }
 
-function EssayTabs({ active }: { active: 'gerar' | 'matriz' }) {
+function EssayTabs({ active }: { active: 'gerar' | 'propostas' | 'matriz' }) {
   const tabClass = (on: boolean) => `min-h-10 border-b-2 px-4 py-2 text-sm font-medium ${on ? 'border-harmonia-green text-content-primary' : 'border-transparent text-content-secondary hover:text-content-primary'}`
   return <nav aria-label="Seções da redação" className="flex gap-1 overflow-x-auto border-b border-border">
     <Link href="/redacao" aria-current={active === 'gerar' ? 'page' : undefined} className={tabClass(active === 'gerar')}>Gerar proposta</Link>
+    <Link href="/redacao?aba=propostas" aria-current={active === 'propostas' ? 'page' : undefined} className={tabClass(active === 'propostas')}>Propostas salvas</Link>
     <Link href="/redacao?aba=matriz" aria-current={active === 'matriz' ? 'page' : undefined} className={tabClass(active === 'matriz')}>Matriz de correção</Link>
   </nav>
 }
@@ -55,6 +57,32 @@ export default async function EssayRubricPage(props: { searchParams: Promise<{ s
     <h1 className="text-lg font-semibold">Redação</h1>
     <p className="mt-1 max-w-3xl text-sm text-content-secondary">Protótipo. A proposta e a régua de correção saem do planejamento aprovado de Língua Portuguesa até o bimestre escolhido. Do 6º ao 9º ano, as habilidades BNCC planejadas; no Ensino Médio, as competências do INEP.</p>
   </div>
+
+  if (params.aba === 'propostas') {
+    const viewer = await currentUserByEmail(session.user.email!)
+    const prompts = await listEssayPrompts(viewer)
+    return <div className="space-y-5">
+      {header}
+      <EssayTabs active="propostas" />
+      {prompts.length
+        ? <ul className="divide-y divide-border rounded-lg border border-border">
+            {prompts.map((prompt) => {
+              const theme = (prompt.draft as { theme?: string }).theme ?? ''
+              const turma = prompt.segment === 'ensino-medio' ? `${prompt.gradeYear}ª série EM` : `${prompt.gradeYear}º ano`
+              return <li key={prompt.id}>
+                <Link href={`/redacao/propostas/${prompt.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-subtle">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{theme || 'Sem tema'}</div>
+                    <div className="text-xs text-content-secondary">{turma} · {prompt.bimester}º bimestre de {prompt.academicYear} · {prompt.genre}{prompt.courseName ? ` · ${prompt.courseName}` : ''}</div>
+                  </div>
+                  <span className="whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-xs font-semibold">{prompt.status === 'emitida' ? `Folhas emitidas (${prompt.sheets})` : prompt.sheets ? `${prompt.sheets} alunos, folhas não emitidas` : 'Pronta, sem turma'}</span>
+                </Link>
+              </li>
+            })}
+          </ul>
+        : <div className="rounded-lg border border-dashed border-border p-6 text-sm text-content-secondary">Nenhuma proposta salva ainda. Gere ou escreva uma proposta, revise com o agente e clique em <strong>Salvar proposta</strong>.</div>}
+    </div>
+  }
 
   if (params.aba !== 'matriz') {
     return <div className="space-y-5">

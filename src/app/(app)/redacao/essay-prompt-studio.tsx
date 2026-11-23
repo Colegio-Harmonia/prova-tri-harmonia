@@ -1,9 +1,12 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { EssayRubric, EssaySegment } from '@/lib/essays/essayRubric'
 import type { GeneratedEssayPrompt } from '@/lib/essays/essayPromptGenerator'
 import type { EssayPromptReview } from '@/lib/essays/essayPromptReview'
+
+type StoredReview = EssayPromptReview & { draftHash: string; reviewedAt: string }
 import {
   MAX_MOTIVATING_TEXTS,
   PAGE_ONE_CHAR_BUDGET,
@@ -33,7 +36,7 @@ function linesFor(segment: EssaySegment, gradeYear: number) {
   return gradeYear <= 7 ? { lines: 20, minimum: 7 } : { lines: 25, minimum: 10 }
 }
 
-function SheetPreview({ draft, gradeLabel, bimester }: { draft: EssayPromptDraft; gradeLabel: string; bimester: number }) {
+export function SheetPreview({ draft, gradeLabel, bimester }: { draft: EssayPromptDraft; gradeLabel: string; bimester: number }) {
   return <article aria-label="Prévia da folha do aluno" className="mx-auto w-full max-w-[760px] rounded-sm border border-border bg-surface-raised p-8 shadow-sm">
     <header className="flex items-start gap-4 border-b border-border pb-4">
       <div aria-hidden className="grid h-16 w-16 shrink-0 place-items-center rounded border-2 border-dashed border-border text-[10px] text-content-secondary">QR do aluno</div>
@@ -138,8 +141,9 @@ export default function EssayPromptStudio({ grades, genres }: Props) {
   const [draft, setDraft] = useState<EssayPromptDraft | null>(null)
   const [meta, setMeta] = useState<Meta>({ focusSkills: [], teacherNote: '', rubric: null })
   const [mode, setMode] = useState<'editar' | 'previa'>('previa')
-  const [review, setReview] = useState<{ result: EssayPromptReview; snapshot: string } | null>(null)
-  const [busy, setBusy] = useState<'gerar' | 'revisar' | null>(null)
+  const [review, setReview] = useState<{ result: StoredReview; snapshot: string } | null>(null)
+  const [busy, setBusy] = useState<'gerar' | 'revisar' | 'salvar' | null>(null)
+  const router = useRouter()
   const [error, setError] = useState<string | null>(null)
 
   const scope = { academicYear, segment: grade.segment, gradeYear: grade.gradeYear, bimester }
@@ -175,11 +179,24 @@ export default function EssayPromptStudio({ grades, genres }: Props) {
     if (!draft) return
     setBusy('revisar'); setError(null)
     try {
-      const data = await post<{ review: EssayPromptReview }>('/api/essays/prompts/review', { ...scope, draft })
+      const data = await post<{ review: StoredReview }>('/api/essays/prompts/review', { ...scope, draft })
       setReview({ result: data.review, snapshot: JSON.stringify(draft) })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível revisar a proposta.')
     } finally { setBusy(null) }
+  }
+
+  const canSave = reviewIsCurrent && review!.result.verdict !== 'precisa_corrigir'
+  async function save() {
+    if (!draft || !review || !canSave) return
+    setBusy('salvar'); setError(null)
+    try {
+      const data = await post<{ id: number }>('/api/essays/prompts', { ...scope, draft, review: review.result })
+      router.push(`/redacao/propostas/${data.id}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar a proposta.')
+      setBusy(null)
+    }
   }
 
   const update = (patch: Partial<EssayPromptDraft>) => setDraft((current) => (current ? { ...current, ...patch } : current))
@@ -249,6 +266,7 @@ export default function EssayPromptStudio({ grades, genres }: Props) {
         </div>
         <button type="button" onClick={() => void runReview()} disabled={busy !== null} className={primaryClass}>{busy === 'revisar' ? 'Revisando…' : 'Revisar com o agente'}</button>
         {statusChip}
+        {canSave && <button type="button" onClick={() => void save()} disabled={busy !== null} className={primaryClass}>{busy === 'salvar' ? 'Salvando…' : 'Salvar proposta'}</button>}
         <span className={`text-xs ${chars > PAGE_ONE_CHAR_BUDGET ? 'font-semibold' : 'text-content-secondary'}`}>{chars} de ~{PAGE_ONE_CHAR_BUDGET} caracteres na página da proposta</span>
       </div>
       {busy === 'revisar' && <p role="status" className="text-sm text-content-secondary">O agente está lendo a proposta contra a série, o gênero e a matriz.</p>}

@@ -1109,3 +1109,48 @@ export const recoveryStudents = pgTable('recovery_students', {
   examIdx: index('recovery_students_exam_idx').on(table.examId),
   jobIdx: index('recovery_students_job_idx').on(table.jobId),
 }))
+
+// Redação (migration 0060): proposta salva e folha de escrita por aluno.
+// Separadas das provas de propósito: nenhum fluxo de prova lê estas tabelas.
+export const ESSAY_PROMPT_STATUSES = ['pronta', 'emitida'] as const
+export const essayPrompts = pgTable('essay_prompts', {
+  id: serial('id').primaryKey(),
+  academicYear: integer('academic_year').notNull(),
+  segment: text('segment', { enum: ['anos-finais', 'ensino-medio'] }).notNull(),
+  gradeYear: integer('grade_year').notNull(),
+  bimester: smallint('bimester').notNull(),
+  genre: text('genre').notNull(),
+  draft: jsonb('draft').notNull(),
+  // Última revisão do agente, com o hash do draft revisado.
+  review: jsonb('review'),
+  status: text('status', { enum: ESSAY_PROMPT_STATUSES }).notNull().default('pronta'),
+  classroomCourseId: text('classroom_course_id'),
+  courseName: text('course_name'),
+  createdBy: integer('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  createdByIdx: index('essay_prompts_created_by_idx').on(table.createdBy, table.createdAt),
+}))
+
+export const essaySheets = pgTable('essay_sheets', {
+  id: serial('id').primaryKey(),
+  essayPromptId: integer('essay_prompt_id').references(() => essayPrompts.id, { onDelete: 'cascade' }).notNull(),
+  classroomStudentId: text('classroom_student_id').notNull(),
+  studentNameSnapshot: text('student_name_snapshot').notNull(),
+  studentEmailSnapshot: text('student_email_snapshot'),
+  publicId: text('public_id').notNull(),
+  tokenDigest: text('token_digest'),
+  layoutVersion: text('layout_version').notNull().default('PTR1R'),
+  status: text('status', { enum: SHEET_ASSIGNMENT_STATUSES }).notNull().default('pronta'),
+  issuedBy: integer('issued_by').references(() => users.id).notNull(),
+  emittedAt: timestamp('emitted_at'),
+  emittedBy: integer('emitted_by').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  publicIdUnique: uniqueIndex('essay_sheets_public_id_unique').on(table.publicId),
+  tokenDigestUnique: uniqueIndex('essay_sheets_token_digest_unique').on(table.tokenDigest),
+  activeStudentUnique: uniqueIndex('essay_sheets_active_student_unique')
+    .on(table.essayPromptId, table.classroomStudentId)
+    .where(sql`${table.status} IN ('pronta', 'emitida')`),
+}))
