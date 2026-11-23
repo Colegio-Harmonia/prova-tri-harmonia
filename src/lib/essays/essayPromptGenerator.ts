@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { generateValidatedStructuredContent, type StructuredValidation } from '@/lib/gemini/structuredRepair'
+import type { EssayPromptDraft } from './essayPromptDraft'
 import type { EssayRubric, EssaySegment } from './essayRubric'
 
 /** Gêneros que cabem na folha de redação com linhas, por segmento. */
@@ -62,10 +63,9 @@ const responseZod = z.object({
   teacherNote: z.string().min(10),
 })
 
-export type GeneratedEssayPrompt = z.infer<typeof responseZod> & {
-  genre: string
-  lines: number
-  minimumLines: number
+export type GeneratedEssayPrompt = EssayPromptDraft & {
+  focusSkills: Array<{ code: string; howItShows: string }>
+  teacherNote: string
 }
 
 export type EssayPromptRequest = {
@@ -148,5 +148,11 @@ export async function generateEssayPrompt(request: EssayPromptRequest): Promise<
     validate: (parsed) => validateGeneratedEssayPrompt(parsed, request),
   })
   const { lines, minimum } = essaySheetLines(request.segment, request.gradeYear)
-  return { ...result.value, genre: request.genre, lines, minimumLines: minimum }
+  return {
+    ...result.value,
+    motivatingTexts: result.value.motivatingTexts.map((text) => ({ ...text, origin: 'ia' as const })),
+    genre: request.genre,
+    lines,
+    minimumLines: minimum,
+  }
 }
