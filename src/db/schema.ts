@@ -1174,6 +1174,9 @@ export const essaySubmissions = pgTable('essay_submissions', {
   teacherReview: jsonb('teacher_review'),
   finalGrade: real('final_grade'),
   gradeReturnedAt: timestamp('grade_returned_at'),
+  // Devolutiva no Drive da escola, compartilhada só com o aluno (migration 0064).
+  feedbackDriveFileId: text('feedback_drive_file_id'),
+  feedbackAttachedAt: timestamp('feedback_attached_at'),
   importedBy: integer('imported_by').references(() => users.id).notNull(),
   approvedBy: integer('approved_by').references(() => users.id),
   approvedAt: timestamp('approved_at'),

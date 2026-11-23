@@ -1,0 +1,45 @@
+import { Readable } from 'node:stream'
+import { findOrCreateFolder, getDriveClient } from '@/lib/docs/driveClient'
+
+export class EssayFeedbackDriveError extends Error {}
+
+export function feedbackFileName(studentName: string, promptId: number) {
+  return `Devolutiva de redação · ${studentName} · proposta ${promptId}.pdf`
+}
+
+export function driveViewUrl(fileId: string) {
+  return `https://drive.google.com/file/d/${fileId}/view`
+}
+
+/**
+ * Envia (ou atualiza) a devolutiva no Drive da escola e compartilha só com o
+ * aluno, sem e-mail de aviso do Drive. Um arquivo por redação: relançar
+ * atualiza o conteúdo, sem duplicar.
+ */
+export async function upsertFeedbackFile(params: { promptId: number; studentName: string; studentEmail: string; pdf: Uint8Array; existingFileId: string | null }) {
+  const root = process.env.DRIVE_ROOT_FOLDER_ID
+  if (!root) throw new EssayFeedbackDriveError('DRIVE_ROOT_FOLDER_ID não configurado.')
+  const drive = getDriveClient()
+  const media = { mimeType: 'application/pdf', body: Readable.from(Buffer.from(params.pdf)) }
+  let fileId = params.existingFileId
+  if (fileId) {
+    await drive.files.update({ fileId, media, supportsAllDrives: true })
+  } else {
+    const folder = await findOrCreateFolder(drive, `Proposta ${params.promptId}`, await findOrCreateFolder(drive, 'Redação - devolutivas', root))
+    const { data } = await drive.files.create({
+      requestBody: { name: feedbackFileName(params.studentName, params.promptId), mimeType: 'application/pdf', parents: [folder], appProperties: { provenance: 'prova-tri-redacao', promptId: String(params.promptId) } },
+      media,
+      fields: 'id',
+      supportsAllDrives: true,
+    })
+    if (!data.id) throw new EssayFeedbackDriveError('O Drive não retornou o identificador da devolutiva.')
+    fileId = data.id
+  }
+  await drive.permissions.create({
+    fileId,
+    requestBody: { role: 'reader', type: 'user', emailAddress: params.studentEmail },
+    sendNotificationEmail: false,
+    supportsAllDrives: true,
+  })
+  return fileId
+}

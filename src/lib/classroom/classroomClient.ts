@@ -337,6 +337,18 @@ export async function listSubmissions(accessToken: string, courseId: string, cou
  * caderno do professor, que é o efeito que importa — então esse erro
  * específico é engolido aqui, não propagado como erro pro chamador.
  */
+/**
+ * Anexa um link na entrega de um aluno (professor). Só funciona em atividade
+ * criada pelo mesmo projeto do Google Cloud, como as que o Prova-TRI cria.
+ */
+export async function addLinkToSubmission(accessToken: string, courseId: string, courseWorkId: string, submissionId: string, url: string): Promise<void> {
+  await classroomApi.post(
+    `/courses/${courseId}/courseWork/${courseWorkId}/studentSubmissions/${submissionId}:modifyAttachments`,
+    { addAttachments: [{ link: { url } }] },
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  )
+}
+
 export async function patchAndReturnGrade(
   accessToken: string,
   courseId: string,

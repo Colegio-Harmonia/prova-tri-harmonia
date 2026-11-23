@@ -7,7 +7,7 @@ import type { ClassPanel } from '@/lib/essays/essayClassPanel'
 import { MARK_STYLE } from '@/lib/essays/essayMarkStyles'
 
 type Props = { promptId: number; panel: ClassPanel; hasCourse: boolean; demoCourse: boolean }
-type Report = { granted: number; skippedNotApproved: number; errors: Array<{ studentName: string; message: string }>; recreatedCourseWork: boolean }
+type Report = { granted: number; feedbackDelivered: number; skippedNotApproved: number; errors: Array<{ studentName: string; message: string }>; recreatedCourseWork: boolean }
 
 const STATUS = { importada: 'a processar', transcrita: 'a analisar', analisada: 'a revisar', aprovada: 'aprovada' } as Record<string, string>
 
@@ -23,6 +23,7 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<Report | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [includeFeedback, setIncludeFeedback] = useState(true)
   const weakest = panel.criteria.filter((criterion) => criterion.percent !== null).sort((a, b) => a.percent! - b.percent!)[0]
   const maxBand = Math.max(1, ...panel.distribution.map((band) => band.count))
   const toSend = panel.totals.approved
@@ -30,7 +31,7 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
   async function send() {
     setBusy(true); setError(null); setReport(null)
     try {
-      const response = await fetch(`/api/essays/prompts/${promptId}/classroom`, { method: 'POST' })
+      const response = await fetch(`/api/essays/prompts/${promptId}/classroom`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ includeFeedback }) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error ?? 'Não foi possível lançar as notas.')
       setReport(data); setConfirming(false); router.refresh()
@@ -118,10 +119,14 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
           ? <p className="text-sm text-content-secondary">Esta é a turma de demonstração, sem atividade real no Classroom. Use uma proposta com turma de verdade para lançar.</p>
           : <>
               <p className="text-sm">Cria a atividade “Redação” na turma (uma vez só) e lança a nota de cada redação aprovada, de 0 a 100. Redação ainda não aprovada é pulada.</p>
+              <label className="flex items-start gap-2 text-sm">
+                <input id="essay-include-feedback" type="checkbox" checked={includeFeedback} onChange={(event) => setIncludeFeedback(event.target.checked)} className="mt-1" />
+                <span>Anexar a devolutiva (PDF) na tarefa de cada aluno <span className="block text-xs text-content-secondary">O PDF fica no Drive da escola, visível só para aquele aluno. Relançar atualiza o mesmo arquivo.</span></span>
+              </label>
               {!confirming
                 ? <button type="button" onClick={() => setConfirming(true)} disabled={!toSend || busy} className="min-h-10 rounded-md bg-harmonia-green px-4 text-sm font-medium text-action-primary-foreground disabled:opacity-60">Lançar {toSend} nota(s) no Classroom</button>
                 : <div className="space-y-2 rounded-md border border-border p-3 text-sm">
-                    <p><strong>Confirma?</strong> As notas ficam visíveis para os alunos assim que forem lançadas.</p>
+                    <p><strong>Confirma?</strong> As notas{includeFeedback ? ' e as devolutivas' : ''} ficam visíveis para os alunos assim que forem lançadas.</p>
                     <div className="flex gap-2">
                       <button type="button" onClick={() => void send()} disabled={busy} className="min-h-10 rounded-md bg-harmonia-green px-4 text-sm font-medium text-action-primary-foreground disabled:opacity-60">{busy ? 'Lançando…' : 'Sim, lançar agora'}</button>
                       <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="min-h-10 rounded-md border border-border bg-surface px-4 text-sm font-medium">Cancelar</button>
@@ -130,7 +135,7 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
             </>}
       {error && <p role="alert" className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm">{error}</p>}
       {report && <div role="status" className="rounded-md border border-border p-3 text-sm">
-        <p>{report.granted} nota(s) lançada(s){report.skippedNotApproved ? ` · ${report.skippedNotApproved} redação(ões) ainda não aprovada(s), puladas` : ''}.</p>
+        <p>{report.granted} nota(s) lançada(s){includeFeedback ? ` · ${report.feedbackDelivered} devolutiva(s) anexada(s)` : ''}{report.skippedNotApproved ? ` · ${report.skippedNotApproved} redação(ões) ainda não aprovada(s), puladas` : ''}.</p>
         {report.recreatedCourseWork && <p className="text-xs">A atividade anterior tinha sido apagada no Classroom; uma nova foi criada.</p>}
         {report.errors.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{report.errors.map((item) => <li key={item.studentName}>{item.studentName}: {item.message}</li>)}</ul>}
       </div>}

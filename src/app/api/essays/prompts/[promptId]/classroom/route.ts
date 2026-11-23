@@ -6,7 +6,7 @@ import { currentUserByEmail, EssayStoreError } from '@/lib/essays/essayPromptSto
 
 // Lança no Classroom as notas das redações aprovadas. A tela pede confirmação antes:
 // a nota fica visível para o aluno na hora.
-export async function POST(_req: NextRequest, props: { params: Promise<{ promptId: string }> }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ promptId: string }> }) {
   const session = await auth()
   if (!session?.user?.email) return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
   const promptId = Number((await props.params).promptId)
@@ -14,7 +14,8 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ promptI
   if (session.googleError === 'RefreshAccessTokenError') return NextResponse.json({ error: 'Sua conexão com o Google expirou. Entre novamente com o Google.' }, { status: 401 })
   if (!session.googleAccessToken) return NextResponse.json({ error: 'Entre com sua conta Google (botão "Entrar com Google") para lançar as notas no Classroom.' }, { status: 401 })
   try {
-    const report = await returnEssayGrades(await currentUserByEmail(session.user.email), promptId, session.googleAccessToken)
+    const body = await req.json().catch(() => ({})) as { includeFeedback?: unknown }
+    const report = await returnEssayGrades(await currentUserByEmail(session.user.email), promptId, session.googleAccessToken, { includeFeedback: body.includeFeedback !== false })
     return NextResponse.json(report)
   } catch (error) {
     if (error instanceof EssayStoreError) return NextResponse.json({ error: error.message }, { status: error.status })
