@@ -88,8 +88,8 @@ export default async function EssayRubricPage(props: { searchParams: Promise<{ s
               <td className="px-3 py-2 font-medium">{criterion.label}</td>
               <td className="px-3 py-2 font-mono text-xs">{criterion.enemMirror}</td>
               <td className="px-3 py-2">{criterion.scored
-                ? <span className="rounded-full bg-harmonia-green/15 px-2 py-0.5 text-xs font-semibold">Pontua (0 a 4)</span>
-                : <span className="rounded-full border border-dashed border-border px-2 py-0.5 text-xs font-semibold">Só formativo</span>}</td>
+                ? <span className="whitespace-nowrap rounded-full bg-harmonia-green/15 px-2 py-0.5 text-xs font-semibold">Pontua (0 a 4)</span>
+                : <span className="whitespace-nowrap rounded-full border border-dashed border-border px-2 py-0.5 text-xs font-semibold">Só formativo</span>}</td>
               <td className="px-3 py-2"><SkillChips skills={criterion.scoredSkills} tone="scored" /></td>
               <td className="px-3 py-2"><SkillChips skills={criterion.observedSkills} tone="observed" /></td>
             </tr>)}

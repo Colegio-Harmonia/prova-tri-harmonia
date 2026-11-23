@@ -30,6 +30,7 @@ function getBreadcrumbs(pathname: string): Crumb[] {
     { href: '/arquivadas', label: 'Arquivadas' },
     { href: '/atividades', label: 'Atividades' },
     { href: '/recuperacao', label: 'Recuperação' },
+    { href: '/redacao', label: 'Redação' },
     { href: '/turmas', label: 'Turmas' },
     { href: '/desempenho', label: 'Desempenho' },
     { href: '/usuarios', label: 'Usuários' },
