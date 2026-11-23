@@ -16,7 +16,7 @@ export function driveViewUrl(fileId: string) {
  * aluno, sem e-mail de aviso do Drive. Um arquivo por redação: relançar
  * atualiza o conteúdo, sem duplicar.
  */
-export async function upsertFeedbackFile(params: { promptId: number; studentName: string; studentEmail: string; pdf: Uint8Array; existingFileId: string | null }) {
+export async function upsertFeedbackFile(params: { promptId: number; studentName: string; studentEmail: string; teacherEmail?: string | null; pdf: Uint8Array; existingFileId: string | null }) {
   const root = process.env.DRIVE_ROOT_FOLDER_ID
   if (!root) throw new EssayFeedbackDriveError('DRIVE_ROOT_FOLDER_ID não configurado.')
   const drive = getDriveClient()
@@ -35,11 +35,16 @@ export async function upsertFeedbackFile(params: { promptId: number; studentName
     if (!data.id) throw new EssayFeedbackDriveError('O Drive não retornou o identificador da devolutiva.')
     fileId = data.id
   }
-  await drive.permissions.create({
-    fileId,
-    requestBody: { role: 'reader', type: 'user', emailAddress: params.studentEmail },
-    sendNotificationEmail: false,
-    supportsAllDrives: true,
-  })
+  // O Classroom converte o link do Drive em anexo de arquivo e exige que quem
+  // anexa (a professora) também enxergue o arquivo; o aluno precisa ler.
+  const readers = [params.studentEmail, params.teacherEmail].filter((email): email is string => Boolean(email))
+  for (const emailAddress of readers) {
+    await drive.permissions.create({
+      fileId,
+      requestBody: { role: 'reader', type: 'user', emailAddress },
+      sendNotificationEmail: false,
+      supportsAllDrives: true,
+    })
+  }
   return fileId
 }

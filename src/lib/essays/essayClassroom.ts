@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { essayPrompts, essaySheets, essaySubmissions } from '@/db/schema'
+import { essayPrompts, essaySheets, essaySubmissions, users } from '@/db/schema'
 import { addLinkToSubmission, createCourseWork, isUnavailableCourseWorkError, listSubmissions, patchAndReturnGrade, updateCourseWorkMaxPoints } from '@/lib/classroom/classroomClient'
 import { generateEssayFeedbackPdf } from './essayFeedbackPdf'
 import { driveViewUrl, upsertFeedbackFile } from './essayFeedbackDrive'
@@ -62,6 +62,7 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
   if (!eligible.length) return report
 
   const title = essayCourseWorkTitle(draft.theme, draft.genre)
+  const teacherEmail = (await db.query.users.findFirst({ where: eq(users.id, viewer.id) }))?.email ?? null
   let courseWorkId = await ensureCourseWork({ accessToken, promptId, courseId: prompt.classroomCourseId, title })
   let submissions
   try {
@@ -84,7 +85,7 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
       try {
         if (!row.studentEmail) throw new Error('sem e-mail do aluno')
         const pdf = await generateEssayFeedbackPdf([await loadFeedbackInput(viewer, row.id)])
-        const fileId = await upsertFeedbackFile({ promptId, studentName: row.studentName, studentEmail: row.studentEmail, pdf, existingFileId: row.feedbackDriveFileId })
+        const fileId = await upsertFeedbackFile({ promptId, studentName: row.studentName, studentEmail: row.studentEmail, teacherEmail, pdf, existingFileId: row.feedbackDriveFileId })
         await db.update(essaySubmissions).set({ feedbackDriveFileId: fileId }).where(eq(essaySubmissions.id, row.id))
         // Relançamento atualiza o arquivo; o link já anexado continua valendo.
         if (!row.feedbackAttachedAt || row.feedbackDriveFileId !== fileId || report.recreatedCourseWork) {
@@ -94,7 +95,8 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
         report.feedbackDelivered += 1
       } catch (error) {
         const reason = error instanceof Error && error.message === 'sem e-mail do aluno' ? 'o aluno não tem e-mail na lista da turma' : 'falha ao enviar o PDF ao Drive ou anexar na tarefa'
-        console.error('[essays/classroom] devolutiva não entregue:', error instanceof Error ? error.message.slice(0, 200) : 'erro')
+        const detail = (error as { response?: { data?: unknown } })?.response?.data
+        console.error('[essays/classroom] devolutiva não entregue:', error instanceof Error ? error.message.slice(0, 200) : 'erro', detail ? JSON.stringify(detail).slice(0, 600) : '')
         report.errors.push({ studentName: row.studentName, message: `Devolutiva não anexada (${reason}); a nota segue.` })
       }
     }
