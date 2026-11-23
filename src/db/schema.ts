@@ -956,7 +956,7 @@ export const adaptedExams = pgTable('adapted_exams', {
 // worker nunca fazem UPDATE de status direto na tabela.
 // ---------------------------------------------------------------------------
 
-export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan'] as const
+export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan', 'processar_redacao'] as const
 export type GenerationJobType = (typeof GENERATION_JOB_TYPES)[number]
 
 // pendente -> gerando -> concluido | erro (com retry automático enquanto

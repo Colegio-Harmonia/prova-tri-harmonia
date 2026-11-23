@@ -43,7 +43,7 @@ const TEMPORARY_PROVIDER_FAILURES = new Set([
 
 // Leitura de scan e OCR têm workers próprios. Mantê-los fora desta lista
 // impede que uma imagem longa bloqueie geração, adaptação ou pontuação.
-const GENERAL_JOB_TYPES = GENERATION_JOB_TYPES.filter((jobType) => jobType !== 'transcrever_scan' && jobType !== 'processar_scan')
+const GENERAL_JOB_TYPES = GENERATION_JOB_TYPES.filter((jobType) => jobType !== 'transcrever_scan' && jobType !== 'processar_scan' && jobType !== 'processar_redacao')
 
 // Scripts tsx fora do Next não carregam .env.local sozinhos (mesmo motivo
 // do seed-pedagogical-taxonomies). O worker precisa do ambiente completo

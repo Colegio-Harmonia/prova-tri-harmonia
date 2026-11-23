@@ -63,3 +63,24 @@ export async function listPromptSubmissions(promptId: number) {
     .where(eq(essaySubmissions.essayPromptId, promptId))
     .orderBy(asc(essaySheets.studentNameSnapshot))
 }
+
+/** Dados da devolutiva de uma redação aprovada. */
+export async function loadFeedbackInput(viewer: Viewer, submissionId: number) {
+  const context = await loadSubmissionContext(viewer, submissionId)
+  if (context.submission.status !== 'aprovada' || context.submission.finalGrade === null || !context.transcription || !context.teacherReview) {
+    throw new EssayStoreError(409, 'A devolutiva só sai depois que a correção é aprovada.')
+  }
+  return {
+    studentName: context.sheet.studentNameSnapshot,
+    gradeLabel: context.gradeLabel,
+    bimester: context.prompt.bimester,
+    academicYear: context.prompt.academicYear,
+    draft: context.draft,
+    rubric: context.rubric,
+    transcription: context.transcription,
+    analysis: context.analysis,
+    review: context.teacherReview,
+    finalGrade: context.submission.finalGrade,
+    image: await readSubmissionImage(context.submission.imageKey),
+  }
+}

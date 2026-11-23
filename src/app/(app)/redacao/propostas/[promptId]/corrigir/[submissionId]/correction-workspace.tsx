@@ -281,7 +281,10 @@ export default function CorrectionWorkspace(props: Props) {
             <textarea id="teacher-comment" value={review.comment ?? ''} disabled={approved} onChange={(event) => setReview((current) => ({ ...current, comment: event.target.value }))} rows={3} maxLength={2000} className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm" />
           </label>
           {approved
-            ? <button type="button" onClick={reopen} disabled={busy !== null} className={buttonClass}>Reabrir correção</button>
+            ? <div className="flex flex-wrap gap-2">
+                <a href={`/api/essays/submissions/${props.submissionId}/feedback`} className={primaryClass + ' inline-flex items-center'}>Baixar devolutiva (PDF)</a>
+                <button type="button" onClick={reopen} disabled={busy !== null} className={buttonClass}>Reabrir correção</button>
+              </div>
             : <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => saveReview(true)} disabled={busy !== null || !grade} className={primaryClass}>{busy === 'aprovar' ? 'Aprovando…' : 'Aprovar correção'}</button>
                 <button type="button" onClick={() => saveReview(false)} disabled={busy !== null} className={buttonClass}>Salvar rascunho</button>
