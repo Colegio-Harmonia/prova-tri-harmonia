@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 
 type Sheet = { id: number; studentName: string; status: string }
 type Course = { id: string; name: string; source: 'classroom' | 'prova-tri' }
-type Props = { promptId: number; status: string; courseId: string | null; courseName: string | null; initialSheets: Sheet[] }
+type Props = { promptId: number; segment: string; gradeYear: number; status: string; courseId: string | null; courseName: string | null; initialSheets: Sheet[] }
 
 const fieldClass = 'min-h-10 w-full rounded-md border border-border bg-surface px-3 text-sm'
 const buttonClass = 'min-h-10 rounded-md border border-border bg-surface px-4 text-sm font-medium disabled:opacity-60'
@@ -25,7 +25,7 @@ async function downloadPdf(url: string, body: unknown, filename: string) {
   URL.revokeObjectURL(link.href)
 }
 
-export default function EssayEmissionPanel({ promptId, status, courseId, courseName, initialSheets }: Props) {
+export default function EssayEmissionPanel({ promptId, segment, gradeYear, status, courseId, courseName, initialSheets }: Props) {
   const router = useRouter()
   const [courses, setCourses] = useState<Course[] | null>(null)
   const [googleConnected, setGoogleConnected] = useState(false)
@@ -39,11 +39,11 @@ export default function EssayEmissionPanel({ promptId, status, courseId, courseN
 
   useEffect(() => {
     if (courseId) return
-    fetch('/api/essays/courses').then((response) => response.json()).then((data) => {
+    fetch(`/api/essays/courses?segment=${segment}&gradeYear=${gradeYear}`).then((response) => response.json()).then((data) => {
       setCourses(data.courses ?? [])
       setGoogleConnected(Boolean(data.googleConnected))
     }).catch(() => setError('Não foi possível listar as turmas.'))
-  }, [courseId])
+  }, [courseId, segment, gradeYear])
 
   async function loadStudents() {
     const course = courses?.find((item) => item.id === selected)
@@ -78,7 +78,7 @@ export default function EssayEmissionPanel({ promptId, status, courseId, courseN
       {courseId
         ? <p className="mt-1 text-sm">{courseName}</p>
         : <>
-            <p className="mt-1 text-xs text-content-secondary">{googleConnected ? 'Turmas do seu Google Classroom.' : 'Sem login do Google: mostrando as turmas cujos alunos o prova-tri já importou.'}</p>
+            <p className="mt-1 text-xs text-content-secondary">{googleConnected ? 'Turmas do seu Google Classroom.' : 'Sem login do Google: turmas desta série que o prova-tri já importou, Português primeiro.'}</p>
             <select id="essay-course" value={selected} onChange={(event) => setSelected(event.target.value)} className={`mt-2 ${fieldClass}`} disabled={!courses}>
               <option value="">{courses ? 'Escolha a turma' : 'Carregando turmas…'}</option>
               {courses?.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}

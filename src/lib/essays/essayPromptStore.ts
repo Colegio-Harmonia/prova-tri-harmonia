@@ -89,7 +89,7 @@ export async function listEssaySheets(promptId: number) {
  * Turmas para vincular. Com login Google, as turmas do Classroom; sem ele
  * (ou em ambiente sem OAuth), as turmas que o prova-tri já importou.
  */
-export async function listEssayCourses(googleAccessToken: string | undefined): Promise<EssayCourseOption[]> {
+export async function listEssayCourses(googleAccessToken: string | undefined, scope?: { segment: EssaySegment; gradeYear: number }): Promise<EssayCourseOption[]> {
   if (googleAccessToken) {
     try {
       const courses = await listMyCourses(googleAccessToken)
@@ -98,23 +98,29 @@ export async function listEssayCourses(googleAccessToken: string | undefined): P
       if (!isInsufficientScopeError(err)) console.error('[essays/courses] falha ao listar turmas do Classroom')
     }
   }
+  const conditions = [isNotNull(generatedExams.classroomCourseId), isNotNull(examCorrections.classroomStudentId)]
+  if (scope) conditions.push(eq(generatedExams.segment, scope.segment), eq(generatedExams.gradeYear, scope.gradeYear))
   const rows = await db.select({
     courseId: generatedExams.classroomCourseId,
     gradeYear: sql<number>`max(${generatedExams.gradeYear})`,
     segment: sql<string>`max(${generatedExams.segment})`,
+    subject: sql<string>`(array_agg(${generatedExams.subject} order by ${generatedExams.createdAt} desc))[1]`,
+    lastExamAt: sql<string>`max(${generatedExams.createdAt})`,
     students: sql<number>`count(distinct ${examCorrections.classroomStudentId})::int`,
   }).from(examCorrections)
     .innerJoin(generatedExams, eq(generatedExams.id, examCorrections.examId))
-    .where(and(isNotNull(generatedExams.classroomCourseId), isNotNull(examCorrections.classroomStudentId)))
+    .where(and(...conditions))
     .groupBy(generatedExams.classroomCourseId)
   return rows
     .filter((row) => row.courseId)
-    .map((row) => ({
-      id: row.courseId!,
-      name: `${row.segment === 'ensino-medio' ? `${row.gradeYear}ª série` : `${row.gradeYear}º ano`} · turma ${row.courseId!.slice(-6)} (${row.students} alunos já importados)`,
-      source: 'prova-tri' as const,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    .map((row) => ({ ...row, isPortuguese: /portugu|reda/i.test(row.subject) }))
+    // Português primeiro, depois as turmas usadas mais recentemente.
+    .sort((a, b) => Number(b.isPortuguese) - Number(a.isPortuguese) || String(b.lastExamAt).localeCompare(String(a.lastExamAt)))
+    .map((row) => {
+      const grade = row.segment === 'ensino-medio' ? `${row.gradeYear}ª série` : `${row.gradeYear}º ano`
+      const date = new Date(row.lastExamAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+      return { id: row.courseId!, name: `${row.subject} · ${grade} · última prova em ${date} · ${row.students} alunos`, source: 'prova-tri' as const }
+    })
 }
 
 export async function loadEssayRoster(courseId: string, googleAccessToken: string | undefined): Promise<EssayRosterStudent[]> {

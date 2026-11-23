@@ -41,6 +41,8 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
       <SheetPreview draft={draft} gradeLabel={gradeLabel} bimester={prompt.bimester} />
       <EssayEmissionPanel
         promptId={promptId}
+        segment={prompt.segment}
+        gradeYear={prompt.gradeYear}
         status={prompt.status}
         courseId={prompt.classroomCourseId}
         courseName={prompt.courseName}
