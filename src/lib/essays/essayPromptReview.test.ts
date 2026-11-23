@@ -54,7 +54,8 @@ describe('agente de revisão', () => {
   const rubric = buildEssayRubric({ segment: 'anos-finais', gradeYear: 9, bimester: 4, units: [] })
 
   it('instrução traz os textos com origem e os alvos válidos', () => {
-    const instruction = buildReviewInstruction({ segment: 'anos-finais', gradeYear: 9, bimester: 4, draft: draft(), rubric })
+    const instruction = buildReviewInstruction({ segment: 'anos-finais', gradeYear: 9, bimester: 4, draft: draft(), rubric }, new Date('2026-11-23T15:00:00Z'))
+    expect(instruction).toContain('HOJE: 23/11/2026')
     expect(instruction).toContain('### Texto II (texto, anexado de fonte externa)')
     expect(instruction).toContain('"Texto I", "Texto II"')
     expect(instruction).toContain('não consegue confirmar se uma notícia é verdadeira')

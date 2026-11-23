@@ -58,7 +58,8 @@ export function reviewTargets(draft: EssayPromptDraft) {
   return ['tema', 'comando', 'lembretes', 'textos', ...draft.motivatingTexts.map((text) => text.label.trim())]
 }
 
-export function buildReviewInstruction({ segment, gradeYear, bimester, draft, rubric }: EssayPromptReviewRequest) {
+export function buildReviewInstruction({ segment, gradeYear, bimester, draft, rubric }: EssayPromptReviewRequest, today: Date = new Date()) {
+  const todayLabel = today.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
   const turma = segment === 'ensino-medio' ? `${gradeYear}ª série do Ensino Médio` : `${gradeYear}º ano do Ensino Fundamental`
   const criteria = rubric.kind === 'enem'
     ? rubric.competencies.map((competency) => `- ${competency.id}: ${competency.label}`).join('\n')
@@ -67,6 +68,7 @@ export function buildReviewInstruction({ segment, gradeYear, bimester, draft, ru
 
   return `Você é coordenador pedagógico de Língua Portuguesa e revisa uma PROPOSTA DE REDAÇÃO editada por uma professora, antes de ela ser impressa.
 
+HOJE: ${todayLabel}. Datas até hoje não são futuras.
 TURMA: ${turma}, ${bimester}º bimestre. GÊNERO: ${draft.genre}. FOLHA: ${draft.lines} linhas.
 RÉGUA DE CORREÇÃO:
 ${criteria}
