@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { auth } from '@/auth/auth'
 import { ESSAY_GENRES } from '@/lib/essays/essayPromptGenerator'
 import EssayPromptStudio from './essay-prompt-studio'
+import EssayStepper from './essay-stepper'
 import { currentUserByEmail, listEssayPrompts } from '@/lib/essays/essayPromptStore'
 import { buildEssayRubric, ENEM_ESSAY_LEVELS, type EssaySegment } from '@/lib/essays/essayRubric'
 import type { ClassifiedEssaySkill } from '@/lib/essays/essaySkillClassifier'
@@ -74,8 +75,9 @@ export default async function EssayRubricPage(props: { searchParams: Promise<{ s
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{theme || 'Sem tema'}</div>
                     <div className="text-xs text-content-secondary">{turma} · {prompt.bimester}º bimestre de {prompt.academicYear} · {prompt.genre}{prompt.courseName ? ` · ${prompt.courseName}` : ''}</div>
+                    <div className="mt-1 text-xs">{!prompt.sheets ? 'Próximo passo: escolher a turma e gerar as folhas.' : prompt.status !== 'emitida' ? `Próximo passo: gerar o PDF das folhas (${prompt.sheets} alunos).` : !prompt.received ? `Folhas impressas para ${prompt.sheets} alunos. Próximo passo: importar o scan.` : `${prompt.received} de ${prompt.sheets} redações recebidas · ${prompt.toReview} a corrigir · ${prompt.approved} aprovadas`}</div>
                   </div>
-                  <span className="whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-xs font-semibold">{prompt.status === 'emitida' ? `Folhas emitidas (${prompt.sheets})` : prompt.sheets ? `${prompt.sheets} alunos, folhas não emitidas` : 'Pronta, sem turma'}</span>
+                  <span className="whitespace-nowrap rounded-md border border-border px-3 py-1.5 text-sm font-medium">Abrir ›</span>
                 </Link>
               </li>
             })}
@@ -87,6 +89,7 @@ export default async function EssayRubricPage(props: { searchParams: Promise<{ s
   if (params.aba !== 'matriz') {
     return <div className="space-y-5">
       {header}
+      <EssayStepper current="proposta" />
       <EssayTabs active="gerar" />
       <EssayPromptStudio grades={GRADES} genres={ESSAY_GENRES} />
     </div>

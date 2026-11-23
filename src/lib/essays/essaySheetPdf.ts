@@ -46,6 +46,8 @@ export type EssaySheetPdfInput = {
   /** Um aluno por PDF; sem aluno, gera só a proposta para projetar ou imprimir à parte. */
   student?: { name: string; publicId: string; qrToken: string }
   includePrompt: boolean
+  /** Folha de rascunho no mesmo formato, sem QR nem marcadores: o scanner a ignora. */
+  includeDraft?: boolean
 }
 
 type Fonts = { regular: PDFFont; bold: PDFFont; italic: PDFFont }
@@ -156,16 +158,24 @@ function drawPromptPages(pdf: PDFDocument, fonts: Fonts, logo: Awaited<ReturnTyp
   for (const item of draft.studentChecklist.filter((value) => value.trim())) paragraph(`•  ${item}`, fonts.regular, 8.5, colors.muted, 2 * MM)
 }
 
-/** Folha de escrita: sempre sozinha em uma página A4, com QR, marcadores e linhas numeradas. */
-async function drawWritingPage(pdf: PDFDocument, fonts: Fonts, logo: Awaited<ReturnType<PDFDocument['embedPng']>>, input: EssaySheetPdfInput) {
+/**
+ * Folha de escrita (sempre sozinha numa página A4, com QR, marcadores e linhas
+ * numeradas) ou folha de rascunho no mesmo formato, sem QR nem marcadores.
+ */
+async function drawWritingPage(pdf: PDFDocument, fonts: Fonts, logo: Awaited<ReturnType<PDFDocument['embedPng']>>, input: EssaySheetPdfInput, variant: 'escrita' | 'rascunho' = 'escrita') {
   const { draft, student } = input
+  const isDraft = variant === 'rascunho'
   const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-  drawFiducials(page)
+  if (!isDraft) drawFiducials(page)
   const headerWidth = CONTENT_WIDTH - QR_SIZE - 4 * MM
-  drawBand(page, fonts, logo, `FOLHA DE REDAÇÃO · ${draft.genre.toUpperCase()}`, `${input.gradeLabel} · ${input.bimester}º bimestre de ${input.academicYear}`, headerWidth)
+  drawBand(page, fonts, logo, `${isDraft ? 'FOLHA DE RASCUNHO' : 'FOLHA DE REDAÇÃO'} · ${draft.genre.toUpperCase()}`, `${input.gradeLabel} · ${input.bimester}º bimestre de ${input.academicYear}`, headerWidth)
 
   const qrX = CONTENT_RIGHT - QR_SIZE
-  if (student) {
+  if (isDraft) {
+    page.drawRectangle({ x: qrX, y: top(12 * MM, QR_SIZE), width: QR_SIZE, height: QR_SIZE, borderColor: colors.muted, borderWidth: 1.2 })
+    page.drawText('RASCUNHO', { x: qrX + QR_SIZE / 2 - fonts.bold.widthOfTextAtSize('RASCUNHO', 13) / 2, y: top(12 * MM + QR_SIZE / 2 - 1 * MM), size: 13, font: fonts.bold, color: colors.muted })
+    page.drawText('não é corrigido', { x: qrX + QR_SIZE / 2 - fonts.regular.widthOfTextAtSize('não é corrigido', 8) / 2, y: top(12 * MM + QR_SIZE / 2 + 5 * MM), size: 8, font: fonts.regular, color: colors.muted })
+  } else if (student) {
     const image = await pdf.embedPng(await qrPng(student.qrToken))
     page.drawImage(image, { x: qrX, y: top(12 * MM, QR_SIZE), width: QR_SIZE, height: QR_SIZE })
     page.drawText(`Layout ${ESSAY_SHEET_LAYOUT} · não cubra o QR`, { x: qrX + 2 * MM, y: top(12 * MM + QR_SIZE + 3 * MM), size: 6.5, font: fonts.regular, color: colors.muted })
@@ -194,10 +204,13 @@ async function drawWritingPage(pdf: PDFDocument, fonts: Fonts, logo: Awaited<Ret
   const marginX = CONTENT_LEFT + numberWidth
   page.drawLine({ start: { x: marginX, y: top(linesTop) }, end: { x: marginX, y: top(linesTop + draft.lines * spacing) }, thickness: 0.8, color: colors.margin })
 
-  page.drawText(toWinAnsi(`Use caneta azul ou preta e escreva só nas linhas. Mínimo de ${draft.minimumLines} linhas. Rascunho em folha separada não é corrigido.`, fonts.regular), { x: CONTENT_LEFT, y: top(PAGE_HEIGHT - 20 * MM), size: 7, font: fonts.regular, color: colors.muted })
+  const footer = isDraft
+    ? 'Rascunho: use à vontade. Só a folha de redação, com QR, é escaneada e corrigida.'
+    : `Use caneta azul ou preta e escreva só nas linhas. Mínimo de ${draft.minimumLines} linhas. Rascunho em folha separada não é corrigido.`
+  page.drawText(toWinAnsi(footer, fonts.regular), { x: CONTENT_LEFT, y: top(PAGE_HEIGHT - 20 * MM), size: 7, font: fonts.regular, color: colors.muted })
 }
 
-/** PDF de um aluno (proposta opcional + folha de escrita) ou só da proposta. */
+/** PDF de um aluno (proposta e rascunho opcionais + folha de escrita) ou só da proposta. */
 export async function generateEssaySheetPdf(input: EssaySheetPdfInput): Promise<Uint8Array> {
   const [logoBytes, pdf] = await Promise.all([readFile(join(process.cwd(), 'public', 'brand', 'harmonia-icon.png')), PDFDocument.create()])
   const fonts: Fonts = {
@@ -212,12 +225,9 @@ export async function generateEssaySheetPdf(input: EssaySheetPdfInput): Promise<
 
   if (input.includePrompt || !input.student) drawPromptPages(pdf, fonts, logo, input)
   if (input.student) {
-    // Em impressão frente e verso, a folha de escrita precisa começar numa folha física nova.
-    if (pdf.getPageCount() % 2 === 1) {
-      const blank = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-      blank.drawText('Página deixada em branco para a folha de redação ficar sozinha.', { x: CONTENT_LEFT, y: PAGE_HEIGHT / 2, size: 8, font: fonts.regular, color: colors.muted })
-    }
-    await drawWritingPage(pdf, fonts, logo, input)
+    // Ordem: proposta, rascunho, folha de redação. Nenhuma página em branco.
+    if (input.includeDraft ?? true) await drawWritingPage(pdf, fonts, logo, input, 'rascunho')
+    await drawWritingPage(pdf, fonts, logo, input, 'escrita')
   }
   return pdf.save()
 }

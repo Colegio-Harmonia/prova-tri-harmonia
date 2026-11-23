@@ -67,7 +67,7 @@ export function SheetPreview({ draft, gradeLabel, bimester }: { draft: EssayProm
         {draft.studentChecklist.map((item) => <li key={item}>{item}</li>)}
       </ul>}
     </section>
-    <div className="my-6 border-t-2 border-dashed border-border text-center text-[11px] text-content-secondary">nova folha A4 · só para a escrita do aluno</div>
+    <div className="my-6 border-t-2 border-dashed border-border text-center text-[11px] text-content-secondary">depois: folha de rascunho (mesmo formato, sem QR) e a folha de redação, cada uma no seu A4</div>
     <section aria-label={`${draft.lines} linhas para escrever`}>
       {Array.from({ length: draft.lines }, (_, index) => <div key={index} className="flex h-7 items-end border-b border-border">
         <span className="w-7 border-r border-border pb-1 font-mono text-[10px] text-content-secondary">{index + 1}</span>

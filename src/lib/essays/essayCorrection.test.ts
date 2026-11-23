@@ -6,7 +6,7 @@ import { effectiveMarks, gradeTeacherReview, teacherReviewSchema } from './essay
 import type { EssayPromptDraft } from './essayPromptDraft'
 import { buildEssayRubric, type EssaySegment, type PlannedEssayUnit } from './essayRubric'
 import { essayWritingGeometry } from './essaySheetPdf'
-import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, lineText, normalizeTranscription, respaceLine, type EssayTranscription } from './essayTranscription'
+import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, lineText, normalizeTranscription, renumberByInk, respaceLine, type EssayTranscription } from './essayTranscription'
 
 type FixtureUnit = PlannedEssayUnit & { segment: EssaySegment; gradeYear: number }
 const units = (planning2026.units as FixtureUnit[]).filter((unit) => unit.segment === 'anos-finais' && unit.gradeYear === 9)
@@ -141,5 +141,26 @@ describe('alinhamento pela tinta', () => {
     expect(Math.round(aligned.lines[0]!.words[0]!.x0 * width)).toBeGreaterThanOrEqual(98)
     expect(Math.round(aligned.lines[0]!.words[1]!.x1 * width)).toBeLessThanOrEqual(503)
     expect(Math.round(aligned.lines[0]!.words[1]!.x0 * width)).toBeGreaterThanOrEqual(298)
+  })
+})
+
+describe('numeração pela tinta', () => {
+  const lines = [
+    { number: 1, words: [{ t: 'Título', x0: 0.1, x1: 0.3 }] },
+    { number: 2, words: [{ t: 'Primeiro', x0: 0.02, x1: 0.2 }] },
+    { number: 3, words: [{ t: 'Segundo', x0: 0.02, x1: 0.2 }] },
+    { number: 4, words: [] },
+  ]
+
+  it('linha pulada pelo aluno: o texto desce para as pautas que têm tinta', () => {
+    const result = renumberByInk(lines, [1, 3, 4])
+    expect(result.matched).toBe(true)
+    expect(result.lines.map((line) => line.words.map((word) => word.t).join(' '))).toEqual(['Título', '', 'Primeiro', 'Segundo'])
+  })
+
+  it('contagem diferente: mantém a numeração da IA e avisa', () => {
+    const result = renumberByInk(lines, [1, 3])
+    expect(result.matched).toBe(false)
+    expect(result.lines).toBe(lines)
   })
 })

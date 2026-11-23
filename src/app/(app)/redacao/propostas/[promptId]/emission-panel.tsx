@@ -32,6 +32,7 @@ export default function EssayEmissionPanel({ promptId, segment, gradeYear, statu
   const [selected, setSelected] = useState(courseId ?? '')
   const [sheets, setSheets] = useState(initialSheets)
   const [includePrompt, setIncludePrompt] = useState(true)
+  const [includeDraft, setIncludeDraft] = useState(true)
   const [busy, setBusy] = useState<'alunos' | 'turma' | 'proposta' | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -65,7 +66,7 @@ export default function EssayEmissionPanel({ promptId, segment, gradeYear, statu
   async function generate(kind: 'turma' | 'proposta') {
     setBusy(kind); setError(null); setMessage(null)
     try {
-      await downloadPdf(`/api/essays/prompts/${promptId}/sheets`, { kind, includePrompt }, kind === 'turma' ? `redacao-turma-${promptId}.pdf` : `proposta-redacao-${promptId}.pdf`)
+      await downloadPdf(`/api/essays/prompts/${promptId}/sheets`, { kind, includePrompt, includeDraft }, kind === 'turma' ? `redacao-turma-${promptId}.pdf` : `proposta-redacao-${promptId}.pdf`)
       if (kind === 'turma') { setMessage('PDF da turma gerado. Imprima em A4, escala 100%.'); router.refresh() }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível gerar o PDF.')
@@ -106,11 +107,15 @@ export default function EssayEmissionPanel({ promptId, segment, gradeYear, statu
         <input id="essay-include-prompt" type="checkbox" checked={includePrompt} onChange={(event) => setIncludePrompt(event.target.checked)} className="mt-1" />
         <span>Incluir a página da proposta para cada aluno <span className="block text-xs text-content-secondary">Desmarque para imprimir a proposta uma vez e projetar ou distribuir à parte.</span></span>
       </label>
+      <label className="mt-2 flex items-start gap-2 text-sm">
+        <input id="essay-include-draft" type="checkbox" checked={includeDraft} onChange={(event) => setIncludeDraft(event.target.checked)} className="mt-1" />
+        <span>Incluir folha de rascunho <span className="block text-xs text-content-secondary">Mesmo formato da folha de redação, sem QR: o scanner ignora.</span></span>
+      </label>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => void generate('turma')} disabled={!sheets.length || busy !== null} className={primaryClass}>{busy === 'turma' ? 'Gerando PDF…' : emitted ? 'Baixar PDF da turma de novo' : 'Gerar PDF da turma'}</button>
         <button type="button" onClick={() => void generate('proposta')} disabled={busy !== null} className={buttonClass}>{busy === 'proposta' ? 'Gerando…' : 'Só a proposta'}</button>
       </div>
-      <p className="mt-2 text-xs text-content-secondary">Um PDF com todos os alunos em ordem alfabética. A folha de escrita fica sozinha numa folha A4, com QR do aluno, e cada aluno começa numa folha nova mesmo em frente e verso. Baixar de novo repete os mesmos QR.</p>
+      <p className="mt-2 text-xs text-content-secondary">Um PDF com todos os alunos em ordem alfabética: proposta, rascunho e folha de redação, sem páginas em branco. Imprima só frente, em A4 e escala 100%. Baixar de novo repete os mesmos QR.</p>
     </section>
     {message && <p role="status" className="text-sm">{message}</p>}
     {error && <p role="alert" className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm">{error}</p>}

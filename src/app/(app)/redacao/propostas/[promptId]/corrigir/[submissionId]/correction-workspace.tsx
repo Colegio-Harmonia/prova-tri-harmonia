@@ -7,6 +7,7 @@ import type { EssayAnalysis, EssayMark } from '@/lib/essays/essayAnalysis'
 import type { TeacherReview } from '@/lib/essays/essayGrading'
 import { MARK_CATEGORY_KEYS, MARK_STYLE, type MarkCategoryKey } from '@/lib/essays/essayMarkStyles'
 import type { EssayTranscription } from '@/lib/essays/essayTranscription'
+import EssayStepper from '../../../../essay-stepper'
 
 type Criterion = { id: string; label: string; levels: number[] }
 type Geometry = { linesTopMm: number; spacingMm: number; marginLineMm: number; rightMm: number }
@@ -153,6 +154,7 @@ export default function CorrectionWorkspace(props: Props) {
   const quote = (mark: Pick<EssayMark, 'line' | 'wordStart' | 'wordEnd'>) => transcription?.lines.find((line) => line.number === mark.line)?.words.slice(mark.wordStart, mark.wordEnd + 1).map((word) => word.t).join(' ') ?? ''
 
   return <div className="space-y-4">
+    <EssayStepper current="correcao" done={['proposta', 'folhas', 'scan']} hrefs={{ folhas: `/redacao/propostas/${props.promptId}`, scan: `/redacao/propostas/${props.promptId}` }} />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <Link href={`/redacao/propostas/${props.promptId}`} className="text-sm text-content-secondary underline">Voltar à proposta</Link>
@@ -176,6 +178,7 @@ export default function CorrectionWorkspace(props: Props) {
     {(busy === 'transcrever' || busy === 'analisar') && <p role="status" className="text-sm text-content-secondary">{busy === 'transcrever' ? 'A IA está lendo a letra do aluno, linha por linha. O texto sai literal, com os erros do aluno.' : 'A IA está marcando trechos e sugerindo os níveis. Você revisa tudo antes de aprovar.'}</p>}
     {error && <p role="alert" className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm">{error}</p>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
+    {transcription?.lineCheck === 'divergente' && <p role="status" className="rounded-md border border-dashed border-border px-3 py-2 text-sm">Não consegui conferir a numeração das linhas pela imagem. Confira em <strong>Corrigir transcrição</strong> se cada texto está na linha certa: uma linha pulada desloca as marcas.</p>}
 
     {analysis && view !== 'editar' && <div className="flex flex-wrap gap-2">
       {MARK_CATEGORY_KEYS.filter((key) => counts[key]).map((key) => {

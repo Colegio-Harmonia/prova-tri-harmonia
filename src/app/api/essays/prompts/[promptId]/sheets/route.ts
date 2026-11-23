@@ -15,6 +15,7 @@ export const runtime = 'nodejs'
 const bodySchema = z.object({
   kind: z.enum(['turma', 'proposta']),
   includePrompt: z.boolean().default(true),
+  includeDraft: z.boolean().default(true),
 }).strict()
 
 function gradeLabel(segment: string, gradeYear: number) {
@@ -29,8 +30,8 @@ function pdfResponse(bytes: Uint8Array, filename: string) {
 }
 
 /**
- * Gera um PDF único da turma, pronto para imprimir: cada aluno com a proposta
- * (opcional) e a folha de escrita sozinha numa folha A4, com QR assinado.
+ * Gera um PDF único da turma, pronto para imprimir só frente: cada aluno com a
+ * proposta e o rascunho (opcionais) e a folha de escrita sozinha num A4, com QR assinado.
  * Na primeira vez, marca as folhas como emitidas; depois, reemite os mesmos QR.
  */
 export async function POST(req: NextRequest, props: { params: Promise<{ promptId: string }> }) {
@@ -80,12 +81,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ promptId
       tokens = [createPageQrPayload({ publicId: sheet.publicId, pageNumber: 1, layoutVersion: ESSAY_SHEET_LAYOUT }, signingKeys[0]!)]
       firstEmission.push({ id: sheet.id, tokenDigest: createSheetTokenDigest(tokens) })
     }
-    const bytes = await generateEssaySheetPdf({ ...base, includePrompt: parsed.data.includePrompt, student: { name: sheet.studentNameSnapshot, publicId: sheet.publicId, qrToken: tokens[0]! } })
+    const bytes = await generateEssaySheetPdf({ ...base, includePrompt: parsed.data.includePrompt, includeDraft: parsed.data.includeDraft, student: { name: sheet.studentNameSnapshot, publicId: sheet.publicId, qrToken: tokens[0]! } })
     const studentPdf = await PDFDocument.load(bytes)
     const pages = await merged.copyPages(studentPdf, studentPdf.getPageIndices())
     pages.forEach((page) => merged.addPage(page))
-    // Próximo aluno começa numa folha física nova na impressão frente e verso.
-    if (pages.length % 2 === 1) merged.addPage([pages[0]!.getWidth(), pages[0]!.getHeight()])
   }
   const bytes = await merged.save()
 

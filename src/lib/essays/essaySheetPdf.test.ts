@@ -25,25 +25,25 @@ async function pageSizes(bytes: Uint8Array) {
 describe('generateEssaySheetPdf', () => {
   const student = { name: 'Ana Beatriz Souza', publicId: 'abcdefghijklmnopqrstuvwx', qrToken: 'PTR1.abcdefghijklmnopqrstuvwx.1.PTR1R.k1.assinatura' }
 
-  it('proposta + página em branco + folha de escrita sozinha, tudo em A4', async () => {
+  it('proposta + rascunho + folha de escrita, tudo em A4 e sem página em branco', async () => {
     const sizes = await pageSizes(await generateEssaySheetPdf({ draft, gradeLabel: '9º ano', bimester: 4, academicYear: 2026, includePrompt: true, student }))
     expect(sizes).toHaveLength(3)
     for (const size of sizes) expect(size).toEqual(A4)
   })
 
-  it('sem a proposta, só a folha de escrita', async () => {
-    expect(await pageSizes(await generateEssaySheetPdf({ draft, gradeLabel: '9º ano', bimester: 4, academicYear: 2026, includePrompt: false, student }))).toHaveLength(1)
+  it('sem a proposta: rascunho + folha; sem rascunho também: só a folha', async () => {
+    expect(await pageSizes(await generateEssaySheetPdf({ draft, gradeLabel: '9º ano', bimester: 4, academicYear: 2026, includePrompt: false, student }))).toHaveLength(2)
+    expect(await pageSizes(await generateEssaySheetPdf({ draft, gradeLabel: '9º ano', bimester: 4, academicYear: 2026, includePrompt: false, includeDraft: false, student }))).toHaveLength(1)
   })
 
   it('só a proposta quando não há aluno', async () => {
     expect(await pageSizes(await generateEssaySheetPdf({ draft, gradeLabel: '9º ano', bimester: 4, academicYear: 2026, includePrompt: true }))).toHaveLength(1)
   })
 
-  it('proposta longa continua em outra página sem perder a folha sozinha', async () => {
+  it('proposta longa continua em outra página, seguida de rascunho e folha', async () => {
     const long = { ...draft, motivatingTexts: draft.motivatingTexts.map((text) => ({ ...text, content: `${text.content} `.repeat(40) })) }
     const sizes = await pageSizes(await generateEssaySheetPdf({ draft: long, gradeLabel: '9º ano', bimester: 4, academicYear: 2026, includePrompt: true, student }))
-    expect(sizes.length % 2).toBe(1)
-    expect(sizes.length).toBeGreaterThanOrEqual(3)
+    expect(sizes.length).toBe(4)
   })
 })
 

@@ -75,6 +75,9 @@ export async function listEssayPrompts(viewer: Viewer) {
     courseName: essayPrompts.courseName,
     createdAt: essayPrompts.createdAt,
     sheets: sql<number>`(select count(*)::int from ${essaySheets} where ${essaySheets.essayPromptId} = ${essayPrompts.id} and ${essaySheets.status} <> 'anulada')`,
+    received: sql<number>`(select count(*)::int from essay_submissions s where s.essay_prompt_id = ${essayPrompts.id})`,
+    toReview: sql<number>`(select count(*)::int from essay_submissions s where s.essay_prompt_id = ${essayPrompts.id} and s.status <> 'aprovada')`,
+    approved: sql<number>`(select count(*)::int from essay_submissions s where s.essay_prompt_id = ${essayPrompts.id} and s.status = 'aprovada')`,
   }).from(essayPrompts)
     .where(isStaffSuperuser(viewer.role) ? undefined : eq(essayPrompts.createdBy, viewer.id))
     .orderBy(desc(essayPrompts.createdAt))

@@ -6,6 +6,7 @@ import { currentUserByEmail, EssayStoreError, getEssayPrompt, listEssaySheets, t
 import { SheetPreview } from '../../essay-prompt-studio'
 import EssayEmissionPanel from './emission-panel'
 import ScanPanel from './scan-panel'
+import EssayStepper from '../../essay-stepper'
 import { listPromptSubmissions } from '@/lib/essays/essaySubmissionStore'
 
 export const dynamic = 'force-dynamic'
@@ -32,7 +33,15 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
   const emittedSheets = sheets.filter((sheet) => sheet.status === 'emitida').length
   const gradeLabel = prompt.segment === 'ensino-medio' ? `${prompt.gradeYear}ª série EM` : `${prompt.gradeYear}º ano`
 
+  const current = !emittedSheets ? 'folhas' : submissions.length ? 'correcao' : 'scan'
+  const done = [
+    'proposta',
+    ...(emittedSheets ? ['folhas'] : []),
+    ...(submissions.length ? ['scan'] : []),
+    ...(submissions.length && submissions.every((item) => item.status === 'aprovada') ? ['correcao'] : []),
+  ] as Array<'proposta' | 'folhas' | 'scan' | 'correcao'>
   return <div className="space-y-5">
+    <EssayStepper current={current} done={done} />
     <div>
       <Link href="/redacao?aba=propostas" className="text-sm text-content-secondary underline">Propostas salvas</Link>
       <h1 className="mt-1 text-lg font-semibold">{draft.theme}</h1>

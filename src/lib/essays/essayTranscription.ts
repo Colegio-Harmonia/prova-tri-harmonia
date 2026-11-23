@@ -27,6 +27,8 @@ export type EssayTranscription = {
   model: string
   /** true quando o professor editou o texto depois da IA. */
   editedByTeacher?: boolean
+  /** Numeração das linhas conferida pela tinta na imagem, ou divergente (o professor confere). */
+  lineCheck?: 'conferida' | 'divergente'
 }
 
 const responseSchema = z.object({
@@ -84,7 +86,7 @@ export function transcriptionPrompt(totalLines: number) {
 Transcreva LITERALMENTE o que o aluno escreveu:
 - Preserve erros de ortografia, acentuação, pontuação e concordância. Não corrija nada.
 - Use [?] para uma palavra ilegível.
-- Linha em branco: words vazio.
+- Linha pulada pelo aluno continua contando: devolva-a com words vazio e mantenha a numeração das seguintes.
 - Ignore rabiscos riscados pelo aluno.
 
 Para cada palavra, informe x0 e x1: onde ela começa e termina, como fração da largura da imagem (0 = borda esquerda, 1 = borda direita).
@@ -170,7 +172,19 @@ export function alignLineToInk(words: TranscribedWord[], columnInk: number[], px
   return snapped
 }
 
-/** Mede a tinta de cada linha no recorte da área de escrita e alinha as palavras. */
+/**
+ * A IA costuma não contar linha pulada e numera o texto uma linha acima.
+ * Quando o número de linhas com tinta bate com o de linhas transcritas, a
+ * numeração vem da imagem: a n-ésima linha escrita vai para a n-ésima pauta com tinta.
+ */
+export function renumberByInk(lines: TranscribedLine[], inkedBands: number[]): { lines: TranscribedLine[]; matched: boolean } {
+  const written = lines.filter((line) => line.words.length)
+  if (!written.length || written.length !== inkedBands.length) return { lines, matched: written.length === inkedBands.length }
+  const byBand = new Map(written.map((line, index) => [inkedBands[index]!, line.words]))
+  return { lines: lines.map((line) => ({ number: line.number, words: byBand.get(line.number) ?? [] })), matched: true }
+}
+
+/** Mede a tinta de cada linha no recorte da área de escrita, corrige a numeração e alinha as palavras. */
 export async function alignTranscriptionToInk(writingArea: Buffer, transcription: Omit<EssayTranscription, 'model'>, totalLines: number) {
   const geometry = essayWritingGeometry(totalLines)
   const { data, info } = await sharp(writingArea).greyscale().raw().toBuffer({ resolveWithObject: true })
@@ -178,7 +192,24 @@ export async function alignTranscriptionToInk(writingArea: Buffer, transcription
   const lineHeight = geometry.spacingMm * pxPerMm
   // Ignora 1,5 mm à esquerda (linha de margem) e as pautas, que são claras demais para passar no limiar.
   const skipLeft = Math.round(1.5 * pxPerMm)
-  const lines = transcription.lines.map((line) => {
+
+  // Pauta com tinta: miolo da faixa (sem pernas de letras da linha de cima) com escrita em mais de 2% da largura.
+  const inkedBands: number[] = []
+  for (let number = 1; number <= totalLines; number++) {
+    const top = Math.round((number - 1) * lineHeight + lineHeight * 0.3)
+    const bottom = Math.min(info.height, Math.round(number * lineHeight - lineHeight * 0.12))
+    if (top >= info.height) break
+    let inkColumns = 0
+    for (let x = skipLeft; x < info.width; x++) {
+      let dark = 0
+      for (let y = top; y < bottom; y++) if (data[y * info.width + x]! < 120) dark++
+      if (dark >= 2) inkColumns++
+    }
+    if (inkColumns > info.width * 0.02) inkedBands.push(number)
+  }
+  const renumbered = renumberByInk(transcription.lines, inkedBands)
+
+  const lines = renumbered.lines.map((line) => {
     if (!line.words.length) return line
     const top = Math.max(0, Math.round((line.number - 1) * lineHeight + lineHeight * 0.15))
     const bottom = Math.min(info.height, Math.round(line.number * lineHeight - lineHeight * 0.08))
@@ -190,7 +221,8 @@ export async function alignTranscriptionToInk(writingArea: Buffer, transcription
     const threshold = Math.max(1, Math.round((bottom - top) * 0.04))
     return { ...line, words: alignLineToInk(line.words, columnInk.map((value) => (value >= threshold ? value : 0)), pxPerMm) }
   })
-  return { ...transcription, lines }
+  // lineCheck avisa o professor quando a numeração não pôde ser conferida na imagem.
+  return { ...transcription, lines, lineCheck: renumbered.matched ? 'conferida' as const : 'divergente' as const }
 }
 
 function providerText(provider: 'gemini' | 'anthropic', data: unknown) {
@@ -231,6 +263,8 @@ export async function transcribeEssay(canonicalJpeg: Buffer, totalLines: number)
     const aligned = await alignTranscriptionToInk(image, normalizeTranscription(parsed.data, totalLines), totalLines)
     return { ...aligned, model: profile.model }
   } catch (error) {
+    // Só a mensagem técnica: nunca o texto transcrito nem a imagem.
+    console.warn('[essays/transcription] falha', error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 300) : 'erro desconhecido')
     await recordAiOperation({ operation: OPERATION, provider: profile.provider, model: profile.model, status: 'failed', attempt: 1, durationMs: Date.now() - startedAt, errorCode: error instanceof EssayTranscriptionError ? error.failureCode : classifyAiFailure(error), modelProfileId: profile.id })
     if (error instanceof EssayTranscriptionError || error instanceof AiBudgetExceededError) throw error
     throw new EssayTranscriptionError('Não foi possível transcrever a redação agora.', classifyAiFailure(error))
