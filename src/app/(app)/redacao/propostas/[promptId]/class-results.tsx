@@ -9,6 +9,7 @@ import { MARK_STYLE } from '@/lib/essays/essayMarkStyles'
 type Props = { promptId: number; panel: ClassPanel; hasCourse: boolean; demoCourse: boolean }
 type Report = { granted: number; feedbackDelivered: number; skippedNotApproved: number; errors: Array<{ studentName: string; message: string }>; recreatedCourseWork: boolean }
 
+const BATCH_SIZE = 5
 const STATUS = { importada: 'a processar', transcrita: 'a analisar', analisada: 'a revisar', aprovada: 'aprovada' } as Record<string, string>
 
 function Bar({ percent, weak }: { percent: number; weak?: boolean }) {
@@ -28,16 +29,28 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
   const maxBand = Math.max(1, ...panel.distribution.map((band) => band.count))
   const toSend = panel.totals.approved
 
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+
+  /** Lotes pequenos: cada requisição termina em poucos segundos, mesmo com a turma inteira. */
   async function send() {
     setBusy(true); setError(null); setReport(null)
+    const ids = panel.students.filter((student) => student.status === 'aprovada').map((student) => student.submissionId)
+    const total: Report = { granted: 0, feedbackDelivered: 0, skippedNotApproved: panel.totals.received - ids.length, errors: [], recreatedCourseWork: false }
+    setProgress({ done: 0, total: ids.length })
     try {
-      const response = await fetch(`/api/essays/prompts/${promptId}/classroom`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ includeFeedback }) })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error ?? 'Não foi possível lançar as notas.')
-      setReport(data); setConfirming(false); router.refresh()
+      for (let start = 0; start < ids.length; start += BATCH_SIZE) {
+        const response = await fetch(`/api/essays/prompts/${promptId}/classroom`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ includeFeedback, submissionIds: ids.slice(start, start + BATCH_SIZE) }) })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(data.error ?? 'Não foi possível lançar as notas.')
+        total.granted += data.granted; total.feedbackDelivered += data.feedbackDelivered
+        total.errors.push(...data.errors); total.recreatedCourseWork ||= data.recreatedCourseWork
+        setProgress({ done: Math.min(ids.length, start + BATCH_SIZE), total: ids.length })
+      }
+      setReport(total); setConfirming(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível lançar as notas.')
-    } finally { setBusy(false) }
+      const message = err instanceof Error && err.message !== 'Failed to fetch' ? err.message : 'A conexão caiu no meio do lançamento.'
+      setError(`${message} ${total.granted} nota(s) já tinham sido lançadas; pode lançar de novo, sem duplicar.`)
+    } finally { setBusy(false); setProgress(null); router.refresh() }
   }
 
   return <section className="space-y-5 rounded-lg border border-border p-4">
@@ -128,14 +141,14 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
                 : <div className="space-y-2 rounded-md border border-border p-3 text-sm">
                     <p><strong>Confirma?</strong> As notas{includeFeedback ? ' e as devolutivas' : ''} ficam visíveis para os alunos assim que forem lançadas.</p>
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => void send()} disabled={busy} className="min-h-10 rounded-md bg-harmonia-green px-4 text-sm font-medium text-action-primary-foreground disabled:opacity-60">{busy ? 'Lançando…' : 'Sim, lançar agora'}</button>
+                      <button type="button" onClick={() => void send()} disabled={busy} className="min-h-10 rounded-md bg-harmonia-green px-4 text-sm font-medium text-action-primary-foreground disabled:opacity-60">{busy ? (progress ? `Lançando ${progress.done} de ${progress.total}…` : 'Lançando…') : 'Sim, lançar agora'}</button>
                       <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="min-h-10 rounded-md border border-border bg-surface px-4 text-sm font-medium">Cancelar</button>
                     </div>
                   </div>}
             </>}
       {error && <p role="alert" className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm">{error}</p>}
       {report && <div role="status" className="rounded-md border border-border p-3 text-sm">
-        <p>{report.granted} nota(s) lançada(s){includeFeedback ? ` · ${report.feedbackDelivered} devolutiva(s) anexada(s)` : ''}{report.skippedNotApproved ? ` · ${report.skippedNotApproved} redação(ões) ainda não aprovada(s), puladas` : ''}.</p>
+        <p>{report.granted} nota(s) lançada(s){includeFeedback ? ` · ${report.feedbackDelivered} devolutiva(s) publicada(s)` : ''}{report.skippedNotApproved ? ` · ${report.skippedNotApproved} redação(ões) ainda não aprovada(s), puladas` : ''}.</p>
         {report.recreatedCourseWork && <p className="text-xs">A atividade anterior tinha sido apagada no Classroom; uma nova foi criada.</p>}
         {report.errors.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{report.errors.map((item) => <li key={item.studentName}>{item.studentName}: {item.message}</li>)}</ul>}
       </div>}

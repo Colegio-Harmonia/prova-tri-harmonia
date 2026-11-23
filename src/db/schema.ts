@@ -956,7 +956,7 @@ export const adaptedExams = pgTable('adapted_exams', {
 // worker nunca fazem UPDATE de status direto na tabela.
 // ---------------------------------------------------------------------------
 
-export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan', 'processar_redacao'] as const
+export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan', 'processar_redacao', 'preparar_devolutiva'] as const
 export type GenerationJobType = (typeof GENERATION_JOB_TYPES)[number]
 
 // pendente -> gerando -> concluido | erro (com retry automático enquanto
@@ -1178,6 +1178,7 @@ export const essaySubmissions = pgTable('essay_submissions', {
   feedbackDriveFileId: text('feedback_drive_file_id'),
   feedbackAttachedAt: timestamp('feedback_attached_at'),
   feedbackMaterialId: text('feedback_material_id'),
+  feedbackPreparedAt: timestamp('feedback_prepared_at'),
   importedBy: integer('imported_by').references(() => users.id).notNull(),
   approvedBy: integer('approved_by').references(() => users.id),
   approvedAt: timestamp('approved_at'),

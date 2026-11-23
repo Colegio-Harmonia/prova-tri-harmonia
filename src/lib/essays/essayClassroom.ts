@@ -1,10 +1,9 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { essayPrompts, essaySheets, essaySubmissions, users } from '@/db/schema'
+import { essayPrompts, essaySheets, essaySubmissions } from '@/db/schema'
 import { courseWorkMaterialExists, createCourseWork, createIndividualLinkMaterial, isInsufficientScopeError, isUnavailableCourseWorkError, listSubmissions, patchAndReturnGrade, updateCourseWorkMaxPoints } from '@/lib/classroom/classroomClient'
-import { generateEssayFeedbackPdf } from './essayFeedbackPdf'
-import { driveViewUrl, upsertFeedbackFile } from './essayFeedbackDrive'
-import { loadFeedbackInput } from './essaySubmissionStore'
+import { driveViewUrl } from './essayFeedbackDrive'
+import { FeedbackNotReadyError, feedbackIsFresh, prepareFeedback } from './essayFeedbackPrep'
 import { CLASSROOM_MAX_POINTS, gradeOnClassroomScale } from '@/lib/classroom/gradeScale'
 import { essayPromptDraftSchema } from './essayPromptDraft'
 import { EssayStoreError, getEssayPrompt } from './essayPromptStore'
@@ -44,8 +43,10 @@ export type EssayGradeReturnReport = {
 /**
  * Lança no Classroom a nota (0 a 10 vira 0 a 100) de cada redação aprovada.
  * Redação ainda não aprovada é pulada, nunca lançada pela metade.
+ * Com submissionIds, lança só esse lote (a tela manda a turma em lotes
+ * pequenos para nenhuma requisição ficar longa).
  */
-export async function returnEssayGrades(viewer: Viewer, promptId: number, accessToken: string, options: { includeFeedback?: boolean } = {}): Promise<EssayGradeReturnReport> {
+export async function returnEssayGrades(viewer: Viewer, promptId: number, accessToken: string, options: { includeFeedback?: boolean; submissionIds?: number[] } = {}): Promise<EssayGradeReturnReport> {
   const includeFeedback = options.includeFeedback ?? true
   const prompt = await getEssayPrompt(viewer, promptId)
   if (!prompt.classroomCourseId) throw new EssayStoreError(409, 'Vincule a turma do Classroom antes de lançar as notas.')
@@ -54,15 +55,15 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
     id: essaySubmissions.id, status: essaySubmissions.status, finalGrade: essaySubmissions.finalGrade,
     studentId: essaySheets.classroomStudentId, studentName: essaySheets.studentNameSnapshot, studentEmail: essaySheets.studentEmailSnapshot,
     feedbackDriveFileId: essaySubmissions.feedbackDriveFileId, feedbackMaterialId: essaySubmissions.feedbackMaterialId,
+    feedbackPreparedAt: essaySubmissions.feedbackPreparedAt, approvedAt: essaySubmissions.approvedAt,
   }).from(essaySubmissions)
     .innerJoin(essaySheets, eq(essaySheets.id, essaySubmissions.essaySheetId))
-    .where(eq(essaySubmissions.essayPromptId, promptId))
+    .where(options.submissionIds ? and(eq(essaySubmissions.essayPromptId, promptId), inArray(essaySubmissions.id, options.submissionIds)) : eq(essaySubmissions.essayPromptId, promptId))
   const eligible = rows.filter((row) => row.status === 'aprovada' && row.finalGrade !== null)
   const report: EssayGradeReturnReport = { granted: 0, feedbackDelivered: 0, skippedNotApproved: rows.length - eligible.length, errors: [], recreatedCourseWork: false }
   if (!eligible.length) return report
 
   const title = essayCourseWorkTitle(draft.theme, draft.genre)
-  const teacherEmail = (await db.query.users.findFirst({ where: eq(users.id, viewer.id) }))?.email ?? null
   let courseWorkId = await ensureCourseWork({ accessToken, promptId, courseId: prompt.classroomCourseId, title })
   let submissions
   try {
@@ -83,10 +84,8 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
     // Devolutiva antes da nota: falha na devolutiva não impede a nota, mas é relatada.
     if (includeFeedback) {
       try {
-        if (!row.studentEmail) throw new Error('sem e-mail do aluno')
-        const pdf = await generateEssayFeedbackPdf([await loadFeedbackInput(viewer, row.id)])
-        const fileId = await upsertFeedbackFile({ promptId, studentName: row.studentName, studentEmail: row.studentEmail, teacherEmail, pdf, existingFileId: row.feedbackDriveFileId })
-        await db.update(essaySubmissions).set({ feedbackDriveFileId: fileId }).where(eq(essaySubmissions.id, row.id))
+        // Normalmente já preparada pela fila na aprovação; senão, prepara agora.
+        const fileId = feedbackIsFresh(row) ? row.feedbackDriveFileId! : await prepareFeedback(viewer, row.id)
         // Relançamento atualiza o arquivo; o material já publicado continua valendo.
         const exists = row.feedbackMaterialId ? await courseWorkMaterialExists(accessToken, prompt.classroomCourseId, row.feedbackMaterialId) : false
         if (!exists) {
@@ -102,7 +101,7 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
         report.feedbackDelivered += 1
       } catch (error) {
         if (isInsufficientScopeError(error)) throw error
-        const reason = error instanceof Error && error.message === 'sem e-mail do aluno' ? 'o aluno não tem e-mail na lista da turma' : 'falha ao enviar o PDF ao Drive ou publicar no Classroom'
+        const reason = error instanceof FeedbackNotReadyError && error.message === 'sem e-mail do aluno' ? 'o aluno não tem e-mail na lista da turma; clique em Atualizar alunos' : 'falha ao enviar o PDF ao Drive ou publicar no Classroom'
         const detail = (error as { response?: { data?: unknown } })?.response?.data
         console.error('[essays/classroom] devolutiva não entregue:', error instanceof Error ? error.message.slice(0, 200) : 'erro', detail ? JSON.stringify(detail).slice(0, 600) : '')
         report.errors.push({ studentName: row.studentName, message: `Devolutiva não publicada (${reason}); a nota segue.` })

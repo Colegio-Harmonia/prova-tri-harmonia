@@ -1,6 +1,7 @@
 /**
  * Worker da redação: transcreve e analisa as redações enfileiradas por
- * "Processar turma". Pega só tarefas "processar_redacao" (FOR UPDATE SKIP
+ * "Processar turma" e prepara a devolutiva em PDF de cada correção aprovada.
+ * Pega só tarefas "processar_redacao" e "preparar_devolutiva" (FOR UPDATE SKIP
  * LOCKED permite várias instâncias). Cota de IA estourada ou provedor fora:
  * a tarefa volta para a fila e é retomada sozinha, sem gastar tentativa.
  */
@@ -40,7 +41,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 async function requeueStaleEssayJobs() {
   await db.execute(sql`
     UPDATE generation_jobs SET status = 'pendente', started_at = NULL
-    WHERE job_type = 'processar_redacao' AND status = 'gerando'
+    WHERE job_type IN ('processar_redacao', 'preparar_devolutiva') AND status = 'gerando'
       AND coalesce(last_heartbeat_at, started_at) < now() - make_interval(mins => ${STALE_JOB_MINUTES})
   `)
 }
@@ -84,7 +85,7 @@ async function main() {
   let lastStaleCheck = Date.now()
   while (!shuttingDown) {
     if (Date.now() - lastStaleCheck >= STALE_CHECK_MS) { lastStaleCheck = Date.now(); await requeueStaleEssayJobs() }
-    const job = await claimNextJob(['processar_redacao'])
+    const job = await claimNextJob(['processar_redacao', 'preparar_devolutiva'])
     if (!job) { await sleep(POLL_MS); continue }
     await runOnce(job)
   }

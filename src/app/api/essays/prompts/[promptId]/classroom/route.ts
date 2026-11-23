@@ -14,8 +14,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ promptId
   if (session.googleError === 'RefreshAccessTokenError') return NextResponse.json({ error: 'Sua conexão com o Google expirou. Entre novamente com o Google.' }, { status: 401 })
   if (!session.googleAccessToken) return NextResponse.json({ error: 'Entre com sua conta Google (botão "Entrar com Google") para lançar as notas no Classroom.' }, { status: 401 })
   try {
-    const body = await req.json().catch(() => ({})) as { includeFeedback?: unknown }
-    const report = await returnEssayGrades(await currentUserByEmail(session.user.email), promptId, session.googleAccessToken, { includeFeedback: body.includeFeedback !== false })
+    const body = await req.json().catch(() => ({})) as { includeFeedback?: unknown; submissionIds?: unknown }
+    const submissionIds = Array.isArray(body.submissionIds) && body.submissionIds.length <= 10 && body.submissionIds.every((id) => Number.isInteger(id) && id > 0) ? body.submissionIds as number[] : undefined
+    const report = await returnEssayGrades(await currentUserByEmail(session.user.email), promptId, session.googleAccessToken, { includeFeedback: body.includeFeedback !== false, submissionIds })
     return NextResponse.json(report)
   } catch (error) {
     if (error instanceof EssayStoreError) return NextResponse.json({ error: error.message }, { status: error.status })

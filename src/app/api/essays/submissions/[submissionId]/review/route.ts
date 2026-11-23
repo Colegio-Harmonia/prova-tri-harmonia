@@ -8,6 +8,7 @@ import { gradeTeacherReview, teacherReviewSchema } from '@/lib/essays/essayGradi
 import { currentUserByEmail, EssayStoreError } from '@/lib/essays/essayPromptStore'
 import { essayErrorResponse } from '@/lib/essays/essayRouteErrors'
 import { loadSubmissionContext } from '@/lib/essays/essaySubmissionStore'
+import { enqueueFeedbackPrep } from '@/lib/essays/essayFeedbackPrep'
 
 const bodySchema = z.object({ review: teacherReviewSchema, approve: z.boolean().default(false), reopen: z.boolean().default(false) })
 
@@ -38,6 +39,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ submissio
     const { grade, missing } = gradeTeacherReview(rubric, review)
     if (missing.length) throw new EssayStoreError(409, `Defina o nível de: ${missing.join(', ')}.`)
     await db.update(essaySubmissions).set({ teacherReview: review, finalGrade: grade, status: 'aprovada', approvedBy: user.id, approvedAt: now, updatedAt: now }).where(eq(essaySubmissions.id, submissionId))
+    // Devolutiva em PDF já sai pronta para o lançamento no Classroom; falha aqui não desfaz a aprovação.
+    await enqueueFeedbackPrep(user.id, submissionId).catch((error) => console.warn('[essays/review] devolutiva não enfileirada:', error instanceof Error ? error.message : error))
     return NextResponse.json({ status: 'aprovada', grade })
   } catch (error) {
     return essayErrorResponse(error)
