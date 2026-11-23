@@ -1126,6 +1126,8 @@ export const essayPrompts = pgTable('essay_prompts', {
   status: text('status', { enum: ESSAY_PROMPT_STATUSES }).notNull().default('pronta'),
   classroomCourseId: text('classroom_course_id'),
   courseName: text('course_name'),
+  // Atividade do Classroom criada no primeiro lançamento de notas (migration 0063).
+  classroomCourseWorkId: text('classroom_course_work_id'),
   createdBy: integer('created_by').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -1171,6 +1173,7 @@ export const essaySubmissions = pgTable('essay_submissions', {
   analysis: jsonb('analysis'),
   teacherReview: jsonb('teacher_review'),
   finalGrade: real('final_grade'),
+  gradeReturnedAt: timestamp('grade_returned_at'),
   importedBy: integer('imported_by').references(() => users.id).notNull(),
   approvedBy: integer('approved_by').references(() => users.id),
   approvedAt: timestamp('approved_at'),

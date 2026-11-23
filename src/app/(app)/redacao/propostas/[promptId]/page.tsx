@@ -6,6 +6,10 @@ import { currentUserByEmail, EssayStoreError, getEssayPrompt, listEssaySheets, t
 import { SheetPreview } from '../../essay-prompt-studio'
 import EssayEmissionPanel from './emission-panel'
 import ScanPanel from './scan-panel'
+import ClassResults from './class-results'
+import { computeClassPanel, loadClassPanelRows } from '@/lib/essays/essayClassPanel'
+import { buildEssayRubric } from '@/lib/essays/essayRubric'
+import { loadPlannedEssayUnits } from '@/lib/essays/plannedEssayUnits'
 import EssayStepper from '../../essay-stepper'
 import { listPromptSubmissions } from '@/lib/essays/essaySubmissionStore'
 
@@ -33,6 +37,11 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
   const emittedSheets = sheets.filter((sheet) => sheet.status === 'emitida').length
   const gradeLabel = prompt.segment === 'ensino-medio' ? `${prompt.gradeYear}ª série EM` : `${prompt.gradeYear}º ano`
 
+  const panelRows = submissions.length ? await loadClassPanelRows(promptId) : []
+  const rubricForPanel = panelRows.find((row) => row.analysis)?.analysis as { rubric?: Parameters<typeof computeClassPanel>[0] } | undefined
+  const classPanel = panelRows.length
+    ? computeClassPanel(rubricForPanel?.rubric ?? buildEssayRubric({ segment: prompt.segment, gradeYear: prompt.gradeYear, bimester: prompt.bimester, units: await loadPlannedEssayUnits({ academicYear: prompt.academicYear, segment: prompt.segment, gradeYear: prompt.gradeYear, bimester: prompt.bimester }) }), panelRows)
+    : null
   const current = !emittedSheets ? 'folhas' : submissions.length ? 'correcao' : 'scan'
   const done = [
     'proposta',
@@ -51,6 +60,7 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
       </p>
     </div>
     {emittedSheets > 0 && <ScanPanel promptId={promptId} enabled expectedStudents={emittedSheets} submissions={submissions} />}
+    {classPanel && <ClassResults promptId={promptId} panel={classPanel} hasCourse={Boolean(prompt.classroomCourseId)} demoCourse={prompt.classroomCourseId === 'demo-redacao'} />}
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <SheetPreview draft={draft} gradeLabel={gradeLabel} bimester={prompt.bimester} />
       <EssayEmissionPanel
