@@ -6,7 +6,7 @@ import { effectiveMarks, gradeTeacherReview, teacherReviewSchema } from './essay
 import type { EssayPromptDraft } from './essayPromptDraft'
 import { buildEssayRubric, type EssaySegment, type PlannedEssayUnit } from './essayRubric'
 import { essayWritingGeometry } from './essaySheetPdf'
-import { cropWritingArea, lineText, normalizeTranscription, respaceLine, type EssayTranscription } from './essayTranscription'
+import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, lineText, normalizeTranscription, respaceLine, type EssayTranscription } from './essayTranscription'
 
 type FixtureUnit = PlannedEssayUnit & { segment: EssaySegment; gradeYear: number }
 const units = (planning2026.units as FixtureUnit[]).filter((unit) => unit.segment === 'anos-finais' && unit.gradeYear === 9)
@@ -102,5 +102,44 @@ describe('correção do professor', () => {
     expect(gradeTeacherReview(rubric, { markDecisions: {}, manualMarks: [], levels }).grade).toBe(7.5)
     expect(gradeTeacherReview(rubric, { markDecisions: {}, manualMarks: [], levels: { ...levels, coesao: 9 } }).missing).toEqual(['Coesão'])
     expect(gradeTeacherReview(enem, { markDecisions: {}, manualMarks: [], levels: { C1: 160, C2: 160, C3: 120, C4: 160, C5: 200 } }).grade).toBe(8)
+  })
+})
+
+describe('alinhamento pela tinta', () => {
+  const words = [{ t: 'Em', x0: 0.02, x1: 0.08 }, { t: 'primeiro', x0: 0.09, x1: 0.2 }, { t: 'lugar', x0: 0.21, x1: 0.3 }]
+
+  it('um bloco de tinta por palavra: cada palavra vai para o seu bloco', () => {
+    const ink = new Array(1000).fill(0)
+    for (const [a, b] of [[100, 180], [230, 420], [470, 600]]) for (let x = a; x <= b; x++) ink[x] = 5
+    const aligned = alignLineToInk(words, ink, 7.9)
+    expect(aligned.map((word) => [Math.round(word.x0 * 1000), Math.round(word.x1 * 1000)])).toEqual([[100, 181], [230, 421], [470, 601]])
+  })
+
+  it('blocos diferentes do número de palavras: reescala para o trecho de tinta', () => {
+    const ink = new Array(1000).fill(0)
+    for (let x = 100; x <= 700; x++) ink[x] = 5
+    const aligned = alignLineToInk(words, ink, 7.9)
+    expect(aligned[0]!.x0).toBeCloseTo(0.1)
+    expect(aligned.at(-1)!.x1).toBeCloseTo(0.701, 2)
+  })
+
+  it('separa palavras por espaço maior que o vão entre letras', () => {
+    const ink = new Array(200).fill(0)
+    for (const x of [10, 11, 14, 15, 40, 41]) ink[x] = 1
+    expect(inkSegments(ink, 12, 2)).toEqual([[10, 15], [40, 41]])
+  })
+
+  it('alinha a partir da imagem do recorte', async () => {
+    const geometry = essayWritingGeometry(25)
+    const width = 1276
+    const pxPerMm = width / (geometry.rightMm - geometry.marginLineMm)
+    const lineHeight = Math.round(geometry.spacingMm * pxPerMm)
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${lineHeight * 25}"><rect width="100%" height="100%" fill="#fff"/><rect x="100" y="${lineHeight * 0.4}" width="80" height="${lineHeight * 0.4}" fill="#1d3a8a"/><rect x="300" y="${lineHeight * 0.4}" width="200" height="${lineHeight * 0.4}" fill="#1d3a8a"/></svg>`
+    const image = await sharp(Buffer.from(svg)).jpeg().toBuffer()
+    const base = { legible: true, lines: [{ number: 1, words: [{ t: 'Oi', x0: 0.05, x1: 0.1 }, { t: 'mundo', x0: 0.15, x1: 0.3 }] }, ...Array.from({ length: 24 }, (_, i) => ({ number: i + 2, words: [] }))] }
+    const aligned = await alignTranscriptionToInk(image, base, 25)
+    expect(Math.round(aligned.lines[0]!.words[0]!.x0 * width)).toBeGreaterThanOrEqual(98)
+    expect(Math.round(aligned.lines[0]!.words[1]!.x1 * width)).toBeLessThanOrEqual(503)
+    expect(Math.round(aligned.lines[0]!.words[1]!.x0 * width)).toBeGreaterThanOrEqual(298)
   })
 })

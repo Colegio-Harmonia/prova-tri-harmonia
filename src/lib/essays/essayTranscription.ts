@@ -107,6 +107,63 @@ export async function cropWritingArea(canonicalJpeg: Buffer, totalLines: number)
   return sharp(canonicalJpeg).extract({ left, top, width: cropWidth, height: cropHeight }).jpeg({ quality: 88 }).toBuffer()
 }
 
+/** Trechos de tinta numa linha: colunas escuras agrupadas, separadas por espaços maiores que `gap`. */
+export function inkSegments(columnInk: number[], gap: number, minWidth: number): Array<[number, number]> {
+  const segments: Array<[number, number]> = []
+  let start = -1
+  let lastInk = -1
+  columnInk.forEach((value, x) => {
+    if (value <= 0) return
+    if (start < 0) start = x
+    else if (x - lastInk > gap) { segments.push([start, lastInk]); start = x }
+    lastInk = x
+  })
+  if (start >= 0) segments.push([start, lastInk])
+  return segments.filter(([a, b]) => b - a + 1 >= minWidth)
+}
+
+/**
+ * A IA lê bem o texto, mas mede mal a posição. Aqui a posição vem da imagem:
+ * se a linha tem um bloco de tinta por palavra, cada palavra fica no seu
+ * bloco; senão, as posições da IA são reescaladas para o trecho real de tinta.
+ */
+export function alignLineToInk(words: TranscribedWord[], columnInk: number[], pxPerMm: number): TranscribedWord[] {
+  if (!words.length) return words
+  const width = columnInk.length
+  const segments = inkSegments(columnInk, Math.round(1.6 * pxPerMm), Math.max(2, Math.round(0.4 * pxPerMm)))
+  if (!segments.length) return words
+  if (segments.length === words.length) return words.map((word, index) => ({ ...word, x0: segments[index]![0] / width, x1: (segments[index]![1] + 1) / width }))
+  const inkStart = segments[0]![0] / width
+  const inkEnd = (segments.at(-1)![1] + 1) / width
+  const modelStart = words[0]!.x0
+  const modelSpan = Math.max(0.01, words.at(-1)!.x1 - modelStart)
+  const scale = (inkEnd - inkStart) / modelSpan
+  return words.map((word) => ({ ...word, x0: inkStart + (word.x0 - modelStart) * scale, x1: inkStart + (word.x1 - modelStart) * scale }))
+}
+
+/** Mede a tinta de cada linha no recorte da área de escrita e alinha as palavras. */
+export async function alignTranscriptionToInk(writingArea: Buffer, transcription: Omit<EssayTranscription, 'model'>, totalLines: number) {
+  const geometry = essayWritingGeometry(totalLines)
+  const { data, info } = await sharp(writingArea).greyscale().raw().toBuffer({ resolveWithObject: true })
+  const pxPerMm = info.width / (geometry.rightMm - geometry.marginLineMm)
+  const lineHeight = geometry.spacingMm * pxPerMm
+  // Ignora 1,5 mm à esquerda (linha de margem) e as pautas, que são claras demais para passar no limiar.
+  const skipLeft = Math.round(1.5 * pxPerMm)
+  const lines = transcription.lines.map((line) => {
+    if (!line.words.length) return line
+    const top = Math.max(0, Math.round((line.number - 1) * lineHeight + lineHeight * 0.15))
+    const bottom = Math.min(info.height, Math.round(line.number * lineHeight - lineHeight * 0.08))
+    const columnInk = new Array<number>(info.width).fill(0)
+    for (let y = top; y < bottom; y++) {
+      const row = y * info.width
+      for (let x = skipLeft; x < info.width; x++) if (data[row + x]! < 120) columnInk[x]! += 1
+    }
+    const threshold = Math.max(1, Math.round((bottom - top) * 0.04))
+    return { ...line, words: alignLineToInk(line.words, columnInk.map((value) => (value >= threshold ? value : 0)), pxPerMm) }
+  })
+  return { ...transcription, lines }
+}
+
 function providerText(provider: 'gemini' | 'anthropic', data: unknown) {
   const body = data as { content?: Array<{ type?: string; text?: string }>; candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
   return provider === 'anthropic' ? body.content?.find((part) => part.type === 'text')?.text : body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('')
@@ -142,7 +199,8 @@ export async function transcribeEssay(canonicalJpeg: Buffer, totalLines: number)
       ? normalizeAiUsage((data as { usage?: unknown }).usage)
       : normalizeAiUsage({ prompt_tokens: (data as { usageMetadata?: { promptTokenCount?: number } }).usageMetadata?.promptTokenCount, completion_tokens: (data as { usageMetadata?: { candidatesTokenCount?: number } }).usageMetadata?.candidatesTokenCount })
     await recordAiOperation({ operation: OPERATION, provider: profile.provider, model: profile.model, status: 'succeeded', attempt: 1, durationMs: Date.now() - startedAt, usage, modelProfileId: profile.id, estimatedCostMicrousd: estimateAiCostMicrousd({ model: profile, promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }) })
-    return { ...normalizeTranscription(parsed.data, totalLines), model: profile.model }
+    const aligned = await alignTranscriptionToInk(image, normalizeTranscription(parsed.data, totalLines), totalLines)
+    return { ...aligned, model: profile.model }
   } catch (error) {
     await recordAiOperation({ operation: OPERATION, provider: profile.provider, model: profile.model, status: 'failed', attempt: 1, durationMs: Date.now() - startedAt, errorCode: error instanceof EssayTranscriptionError ? error.failureCode : classifyAiFailure(error), modelProfileId: profile.id })
     if (error instanceof EssayTranscriptionError || error instanceof AiBudgetExceededError) throw error
