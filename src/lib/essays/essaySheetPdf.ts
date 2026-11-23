@@ -27,6 +27,17 @@ const colors = {
   white: rgb(1, 1, 1),
 }
 
+/**
+ * Geometria da área de escrita em milímetros da página A4. É a mesma no PDF e
+ * na tela de correção: o scan endireitado pelos marcadores tem estas medidas.
+ */
+export function essayWritingGeometry(lines: number) {
+  const linesTopMm = 66
+  const linesBottomMm = 297 - 24
+  const spacingMm = Math.min(10, (linesBottomMm - linesTopMm) / lines)
+  return { linesTopMm, spacingMm, leftMm: 20, marginLineMm: 28, rightMm: 190, pageWidthMm: 210, pageHeightMm: 297 }
+}
+
 export type EssaySheetPdfInput = {
   draft: EssayPromptDraft
   gradeLabel: string
@@ -170,10 +181,10 @@ async function drawWritingPage(pdf: PDFDocument, fonts: Fonts, logo: Awaited<Ret
   themeLine.slice(0, 2).forEach((line, index) => page.drawText(line + (index === 1 && themeLine.length > 2 ? '…' : ''), { x: CONTENT_LEFT, y: top(54 * MM + index * 4 * MM), size: 8.5, font: fonts.italic, color: colors.text }))
 
   // Área de escrita: ocupa o resto da página com espaçamento maior para turmas mais novas.
-  const linesTop = 66 * MM
-  const linesBottom = PAGE_HEIGHT - 24 * MM
-  const spacing = Math.min(10 * MM, (linesBottom - linesTop) / draft.lines)
-  const numberWidth = 8 * MM
+  const geometry = essayWritingGeometry(draft.lines)
+  const linesTop = geometry.linesTopMm * MM
+  const spacing = geometry.spacingMm * MM
+  const numberWidth = (geometry.marginLineMm - geometry.leftMm) * MM
   for (let index = 0; index < draft.lines; index++) {
     const y = top(linesTop + (index + 1) * spacing)
     page.drawLine({ start: { x: CONTENT_LEFT, y }, end: { x: CONTENT_RIGHT, y }, thickness: 0.5, color: colors.line })

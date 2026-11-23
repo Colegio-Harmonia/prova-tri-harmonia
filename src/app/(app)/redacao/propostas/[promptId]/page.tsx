@@ -5,6 +5,8 @@ import { essayPromptDraftSchema } from '@/lib/essays/essayPromptDraft'
 import { currentUserByEmail, EssayStoreError, getEssayPrompt, listEssaySheets, type StoredReview } from '@/lib/essays/essayPromptStore'
 import { SheetPreview } from '../../essay-prompt-studio'
 import EssayEmissionPanel from './emission-panel'
+import ScanPanel from './scan-panel'
+import { listPromptSubmissions } from '@/lib/essays/essaySubmissionStore'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,6 +28,8 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
   const draft = essayPromptDraftSchema.parse(prompt.draft)
   const review = prompt.review as StoredReview | null
   const sheets = await listEssaySheets(promptId)
+  const submissions = await listPromptSubmissions(promptId)
+  const emittedSheets = sheets.filter((sheet) => sheet.status === 'emitida').length
   const gradeLabel = prompt.segment === 'ensino-medio' ? `${prompt.gradeYear}ª série EM` : `${prompt.gradeYear}º ano`
 
   return <div className="space-y-5">
@@ -49,5 +53,6 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
         initialSheets={sheets.filter((sheet) => sheet.status !== 'anulada').map((sheet) => ({ id: sheet.id, studentName: sheet.studentNameSnapshot, status: sheet.status }))}
       />
     </div>
+    <ScanPanel promptId={promptId} enabled={emittedSheets > 0} expectedStudents={emittedSheets} submissions={submissions} />
   </div>
 }

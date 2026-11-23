@@ -1154,3 +1154,29 @@ export const essaySheets = pgTable('essay_sheets', {
     .on(table.essayPromptId, table.classroomStudentId)
     .where(sql`${table.status} IN ('pronta', 'emitida')`),
 }))
+
+// Redação escaneada (migration 0061): uma por folha emitida. A imagem fica em
+// diretório privado do servidor (ESSAY_SCAN_DIR); aqui só a chave e o hash.
+export const ESSAY_SUBMISSION_STATUSES = ['importada', 'transcrita', 'analisada', 'aprovada'] as const
+export const essaySubmissions = pgTable('essay_submissions', {
+  id: serial('id').primaryKey(),
+  essaySheetId: integer('essay_sheet_id').references(() => essaySheets.id, { onDelete: 'cascade' }).notNull(),
+  essayPromptId: integer('essay_prompt_id').references(() => essayPrompts.id, { onDelete: 'cascade' }).notNull(),
+  imageKey: text('image_key').notNull(),
+  imageSha256: text('image_sha256').notNull(),
+  qualityScore: real('quality_score'),
+  markersFound: boolean('markers_found').notNull().default(false),
+  status: text('status', { enum: ESSAY_SUBMISSION_STATUSES }).notNull().default('importada'),
+  transcription: jsonb('transcription'),
+  analysis: jsonb('analysis'),
+  teacherReview: jsonb('teacher_review'),
+  finalGrade: real('final_grade'),
+  importedBy: integer('imported_by').references(() => users.id).notNull(),
+  approvedBy: integer('approved_by').references(() => users.id),
+  approvedAt: timestamp('approved_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  sheetUnique: uniqueIndex('essay_submissions_sheet_unique').on(table.essaySheetId),
+  promptIdx: index('essay_submissions_prompt_idx').on(table.essayPromptId, table.status),
+}))
