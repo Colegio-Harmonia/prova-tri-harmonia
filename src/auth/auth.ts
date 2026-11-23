@@ -33,6 +33,8 @@ const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/classroom.profile.photos',
   // E-mail do aluno no roster: a devolutiva da redação é compartilhada com ele no Drive.
   'https://www.googleapis.com/auth/classroom.profile.emails',
+  // Devolutiva da redação: material individual no mural, visível só para o aluno.
+  'https://www.googleapis.com/auth/classroom.courseworkmaterials',
   'https://www.googleapis.com/auth/classroom.coursework.students',
   // Cria o Formulário que recebe as respostas das Atividades FI/FII.
   // Permite compartilhar, somente com a professora responsável, o Form

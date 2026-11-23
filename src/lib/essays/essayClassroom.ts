@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { essayPrompts, essaySheets, essaySubmissions, users } from '@/db/schema'
-import { addLinkToSubmission, createCourseWork, isUnavailableCourseWorkError, listSubmissions, patchAndReturnGrade, updateCourseWorkMaxPoints } from '@/lib/classroom/classroomClient'
+import { courseWorkMaterialExists, createCourseWork, createIndividualLinkMaterial, isInsufficientScopeError, isUnavailableCourseWorkError, listSubmissions, patchAndReturnGrade, updateCourseWorkMaxPoints } from '@/lib/classroom/classroomClient'
 import { generateEssayFeedbackPdf } from './essayFeedbackPdf'
 import { driveViewUrl, upsertFeedbackFile } from './essayFeedbackDrive'
 import { loadFeedbackInput } from './essaySubmissionStore'
@@ -53,7 +53,7 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
   const rows = await db.select({
     id: essaySubmissions.id, status: essaySubmissions.status, finalGrade: essaySubmissions.finalGrade,
     studentId: essaySheets.classroomStudentId, studentName: essaySheets.studentNameSnapshot, studentEmail: essaySheets.studentEmailSnapshot,
-    feedbackDriveFileId: essaySubmissions.feedbackDriveFileId, feedbackAttachedAt: essaySubmissions.feedbackAttachedAt,
+    feedbackDriveFileId: essaySubmissions.feedbackDriveFileId, feedbackMaterialId: essaySubmissions.feedbackMaterialId,
   }).from(essaySubmissions)
     .innerJoin(essaySheets, eq(essaySheets.id, essaySubmissions.essaySheetId))
     .where(eq(essaySubmissions.essayPromptId, promptId))
@@ -87,17 +87,25 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
         const pdf = await generateEssayFeedbackPdf([await loadFeedbackInput(viewer, row.id)])
         const fileId = await upsertFeedbackFile({ promptId, studentName: row.studentName, studentEmail: row.studentEmail, teacherEmail, pdf, existingFileId: row.feedbackDriveFileId })
         await db.update(essaySubmissions).set({ feedbackDriveFileId: fileId }).where(eq(essaySubmissions.id, row.id))
-        // Relançamento atualiza o arquivo; o link já anexado continua valendo.
-        if (!row.feedbackAttachedAt || row.feedbackDriveFileId !== fileId || report.recreatedCourseWork) {
-          await addLinkToSubmission(accessToken, prompt.classroomCourseId, courseWorkId, submissionId, driveViewUrl(fileId))
-          await db.update(essaySubmissions).set({ feedbackAttachedAt: new Date() }).where(eq(essaySubmissions.id, row.id))
+        // Relançamento atualiza o arquivo; o material já publicado continua valendo.
+        const exists = row.feedbackMaterialId ? await courseWorkMaterialExists(accessToken, prompt.classroomCourseId, row.feedbackMaterialId) : false
+        if (!exists) {
+          const materialId = await createIndividualLinkMaterial(accessToken, prompt.classroomCourseId, {
+            title: `Devolutiva da redação · ${row.studentName}`,
+            description: `${title}\nSua redação corrigida, com as marcas e os próximos passos. Só você vê este material.`,
+            studentId: row.studentId,
+            url: driveViewUrl(fileId),
+            linkTitle: 'Devolutiva da redação (PDF)',
+          })
+          await db.update(essaySubmissions).set({ feedbackMaterialId: materialId, feedbackAttachedAt: new Date() }).where(eq(essaySubmissions.id, row.id))
         }
         report.feedbackDelivered += 1
       } catch (error) {
-        const reason = error instanceof Error && error.message === 'sem e-mail do aluno' ? 'o aluno não tem e-mail na lista da turma' : 'falha ao enviar o PDF ao Drive ou anexar na tarefa'
+        if (isInsufficientScopeError(error)) throw error
+        const reason = error instanceof Error && error.message === 'sem e-mail do aluno' ? 'o aluno não tem e-mail na lista da turma' : 'falha ao enviar o PDF ao Drive ou publicar no Classroom'
         const detail = (error as { response?: { data?: unknown } })?.response?.data
         console.error('[essays/classroom] devolutiva não entregue:', error instanceof Error ? error.message.slice(0, 200) : 'erro', detail ? JSON.stringify(detail).slice(0, 600) : '')
-        report.errors.push({ studentName: row.studentName, message: `Devolutiva não anexada (${reason}); a nota segue.` })
+        report.errors.push({ studentName: row.studentName, message: `Devolutiva não publicada (${reason}); a nota segue.` })
       }
     }
     try {

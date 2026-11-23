@@ -1177,6 +1177,7 @@ export const essaySubmissions = pgTable('essay_submissions', {
   // Devolutiva no Drive da escola, compartilhada só com o aluno (migration 0064).
   feedbackDriveFileId: text('feedback_drive_file_id'),
   feedbackAttachedAt: timestamp('feedback_attached_at'),
+  feedbackMaterialId: text('feedback_material_id'),
   importedBy: integer('imported_by').references(() => users.id).notNull(),
   approvedBy: integer('approved_by').references(() => users.id),
   approvedAt: timestamp('approved_at'),

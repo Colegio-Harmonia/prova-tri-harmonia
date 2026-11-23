@@ -338,15 +338,40 @@ export async function listSubmissions(accessToken: string, courseId: string, cou
  * específico é engolido aqui, não propagado como erro pro chamador.
  */
 /**
- * Anexa um link na entrega de um aluno (professor). Só funciona em atividade
- * criada pelo mesmo projeto do Google Cloud, como as que o Prova-TRI cria.
+ * Material no mural visível só para um aluno (ex.: devolutiva individual).
+ * Usa link em vez de anexo nativo do Drive: anexar na entrega do aluno
+ * (modifyAttachments) devolveu 500 genérico em prova de papel, e o domínio
+ * pode barrar anexo nativo de arquivo criado pela conta técnica.
  */
-export async function addLinkToSubmission(accessToken: string, courseId: string, courseWorkId: string, submissionId: string, url: string): Promise<void> {
-  await classroomApi.post(
-    `/courses/${courseId}/courseWork/${courseWorkId}/studentSubmissions/${submissionId}:modifyAttachments`,
-    { addAttachments: [{ link: { url } }] },
+export async function createIndividualLinkMaterial(
+  accessToken: string,
+  courseId: string,
+  params: { title: string; description: string; studentId: string; url: string; linkTitle?: string },
+): Promise<string> {
+  const { data } = await classroomApi.post(
+    `/courses/${courseId}/courseWorkMaterials`,
+    {
+      title: params.title,
+      description: params.description,
+      state: 'PUBLISHED',
+      assigneeMode: 'INDIVIDUAL_STUDENTS',
+      individualStudentsOptions: { studentIds: [params.studentId] },
+      materials: [{ link: { url: params.url, ...(params.linkTitle ? { title: params.linkTitle } : {}) } }],
+    },
     { headers: { Authorization: `Bearer ${accessToken}` } },
   )
+  return data.id as string
+}
+
+/** O material ainda existe na turma? (a professora pode ter apagado). */
+export async function courseWorkMaterialExists(accessToken: string, courseId: string, materialId: string): Promise<boolean> {
+  try {
+    await classroomApi.get(`/courses/${courseId}/courseWorkMaterials/${materialId}`, { headers: { Authorization: `Bearer ${accessToken}` } })
+    return true
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) return false
+    throw err
+  }
 }
 
 export async function patchAndReturnGrade(

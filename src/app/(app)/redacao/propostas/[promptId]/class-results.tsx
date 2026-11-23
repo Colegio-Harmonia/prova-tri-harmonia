@@ -121,7 +121,7 @@ export default function ClassResults({ promptId, panel, hasCourse, demoCourse }:
               <p className="text-sm">Cria a atividade “Redação” na turma (uma vez só) e lança a nota de cada redação aprovada, de 0 a 100. Redação ainda não aprovada é pulada.</p>
               <label className="flex items-start gap-2 text-sm">
                 <input id="essay-include-feedback" type="checkbox" checked={includeFeedback} onChange={(event) => setIncludeFeedback(event.target.checked)} className="mt-1" />
-                <span>Anexar a devolutiva (PDF) na tarefa de cada aluno <span className="block text-xs text-content-secondary">O PDF fica no Drive da escola, visível só para aquele aluno. Relançar atualiza o mesmo arquivo.</span></span>
+                <span>Publicar a devolutiva (PDF) para cada aluno <span className="block text-xs text-content-secondary">Vira um material no mural da turma que só aquele aluno vê. O PDF fica no Drive da escola; relançar atualiza o mesmo arquivo, sem duplicar.</span></span>
               </label>
               {!confirming
                 ? <button type="button" onClick={() => setConfirming(true)} disabled={!toSend || busy} className="min-h-10 rounded-md bg-harmonia-green px-4 text-sm font-medium text-action-primary-foreground disabled:opacity-60">Lançar {toSend} nota(s) no Classroom</button>
