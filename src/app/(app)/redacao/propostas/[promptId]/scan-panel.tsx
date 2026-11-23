@@ -46,6 +46,7 @@ export default function ScanPanel({ promptId, enabled, submissions, expectedStud
   return <section className="space-y-4 rounded-lg border border-border p-4">
     <div>
       <h2 className="text-sm font-semibold">4. Redações recebidas ({submissions.length} de {expectedStudents})</h2>
+      {submissions.length > 0 && <p className="mt-1 text-sm">Clique no nome do aluno para abrir a correção.</p>}
       <p className="mt-1 text-xs text-content-secondary">Envie o PDF do scanner (ou imagens PNG/JPEG, 300 dpi). Cada folha vai para o aluno pelo QR, em qualquer ordem. Pode mandar o pacote inteiro: páginas da proposta e em branco são ignoradas.</p>
     </div>
     {enabled
@@ -65,7 +66,7 @@ export default function ScanPanel({ promptId, enabled, submissions, expectedStud
     {submissions.length > 0 && <ul className="divide-y divide-border rounded-md border border-border">
       {submissions.map((submission) => <li key={submission.id}>
         <Link href={`/redacao/propostas/${promptId}/corrigir/${submission.id}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-surface-subtle">
-          <span className="truncate">{submission.studentName}</span>
+          <span className="truncate font-medium text-harmonia-green underline">{submission.studentName}</span>
           <span className="whitespace-nowrap text-xs text-content-secondary">
             {submission.qualityScore !== null && submission.qualityScore < 0.6 ? 'scan fraco · ' : ''}
             {STATUS[submission.status] ?? submission.status}{submission.finalGrade !== null ? ` · nota ${submission.finalGrade.toLocaleString('pt-BR')}` : ''}

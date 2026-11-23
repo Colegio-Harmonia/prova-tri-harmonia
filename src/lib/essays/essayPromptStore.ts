@@ -150,13 +150,14 @@ export async function loadEssayRoster(courseId: string, googleAccessToken: strin
 
 /** Congela os alunos da turma: cria uma folha por aluno que ainda não tem. Idempotente. */
 export async function snapshotEssaySheets(viewer: Viewer, promptId: number, course: { id: string; name: string }, roster: EssayRosterStudent[]) {
-  if (!roster.length) throw new EssayStoreError(422, 'A turma não tem alunos para gerar folhas.')
   return db.transaction(async (tx) => {
     const prompt = await tx.query.essayPrompts.findFirst({ where: eq(essayPrompts.id, promptId) })
     if (!prompt) throw new EssayStoreError(404, 'Proposta não encontrada.')
     if (prompt.classroomCourseId && prompt.classroomCourseId !== course.id) throw new EssayStoreError(409, 'Esta proposta já está vinculada a outra turma.')
     if (!prompt.classroomCourseId) await tx.update(essayPrompts).set({ classroomCourseId: course.id, courseName: course.name, updatedAt: new Date() }).where(eq(essayPrompts.id, promptId))
     const existing = await tx.query.essaySheets.findMany({ where: and(eq(essaySheets.essayPromptId, promptId), inArray(essaySheets.status, ['pronta', 'emitida'])) })
+    // Turma sem alunos encontrados: só é erro quando a proposta ainda não tem nenhuma folha.
+    if (!roster.length && !existing.length) throw new EssayStoreError(422, 'Não encontrei alunos nesta turma para gerar folhas.')
     const active = new Set(existing.map((sheet) => sheet.classroomStudentId))
     const missing = roster.filter((student) => !active.has(student.classroomStudentId))
     if (missing.length) {

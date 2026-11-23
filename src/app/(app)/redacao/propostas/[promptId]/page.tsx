@@ -50,6 +50,7 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
         {review ? ` · revisada pelo agente: ${VERDICT[review.verdict]}` : ''}
       </p>
     </div>
+    {emittedSheets > 0 && <ScanPanel promptId={promptId} enabled expectedStudents={emittedSheets} submissions={submissions} />}
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <SheetPreview draft={draft} gradeLabel={gradeLabel} bimester={prompt.bimester} />
       <EssayEmissionPanel
@@ -59,9 +60,8 @@ export default async function EssayPromptPage(props: { params: Promise<{ promptI
         status={prompt.status}
         courseId={prompt.classroomCourseId}
         courseName={prompt.courseName}
-        initialSheets={sheets.filter((sheet) => sheet.status !== 'anulada').map((sheet) => ({ id: sheet.id, studentName: sheet.studentNameSnapshot, status: sheet.status }))}
+        initialSheets={sheets.filter((sheet) => sheet.status !== 'anulada').map((sheet) => ({ id: sheet.id, studentName: sheet.studentNameSnapshot, status: sheet.status, submissionId: submissions.find((item) => item.sheetId === sheet.id)?.id ?? null }))}
       />
     </div>
-    <ScanPanel promptId={promptId} enabled={emittedSheets > 0} expectedStudents={emittedSheets} submissions={submissions} />
   </div>
 }

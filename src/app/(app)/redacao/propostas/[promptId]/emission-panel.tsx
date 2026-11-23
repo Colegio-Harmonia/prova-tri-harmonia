@@ -1,9 +1,10 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-type Sheet = { id: number; studentName: string; status: string }
+type Sheet = { id: number; studentName: string; status: string; submissionId?: number | null }
 type Course = { id: string; name: string; source: 'classroom' | 'prova-tri' }
 type Props = { promptId: number; segment: string; gradeYear: number; status: string; courseId: string | null; courseName: string | null; initialSheets: Sheet[] }
 
@@ -55,7 +56,7 @@ export default function EssayEmissionPanel({ promptId, segment, gradeYear, statu
       const response = await fetch(`/api/essays/prompts/${promptId}/roster`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId: selected, courseName: name }) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error ?? 'Não foi possível carregar os alunos.')
-      setSheets(data.sheets)
+      setSheets((current) => data.sheets.map((sheet: Sheet) => ({ ...sheet, submissionId: current.find((item) => item.id === sheet.id)?.submissionId ?? null })))
       setMessage(data.created ? `${data.created} aluno(s) adicionados.` : 'Nenhum aluno novo na turma.')
       router.refresh()
     } catch (err) {
@@ -94,8 +95,10 @@ export default function EssayEmissionPanel({ promptId, segment, gradeYear, statu
       {sheets.length
         ? <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-sm">
             {sheets.map((sheet) => <li key={sheet.id} className="flex justify-between gap-2">
-              <span className="truncate">{sheet.studentName}</span>
-              <span className="whitespace-nowrap text-xs text-content-secondary">{sheet.status === 'emitida' ? 'emitida' : 'a emitir'}</span>
+              {sheet.submissionId
+                ? <Link href={`/redacao/propostas/${promptId}/corrigir/${sheet.submissionId}`} className="truncate font-medium text-harmonia-green underline">{sheet.studentName}</Link>
+                : <span className="truncate">{sheet.studentName}</span>}
+              <span className="whitespace-nowrap text-xs text-content-secondary">{sheet.submissionId ? 'redação recebida' : sheet.status === 'emitida' ? 'folha emitida' : 'a emitir'}</span>
             </li>)}
           </ul>
         : <p className="mt-1 text-sm text-content-secondary">Escolha a turma e carregue os alunos.</p>}
