@@ -104,7 +104,8 @@ async function drawSummaryPages(pdf: PDFDocument, fonts: Fonts, logo: Awaited<Re
   }
 
   page.drawRectangle({ x: LEFT, y: y(14 * MM + 16 * MM), width: WIDTH, height: 16 * MM, color: green })
-  page.drawImage(logo, { x: LEFT + 3 * MM, y: y(14 * MM + 13 * MM), width: 10 * MM, height: 10 * MM })
+  page.drawRectangle({ x: LEFT + 2.5 * MM, y: y(14 * MM + 14 * MM), width: 12 * MM, height: 12 * MM, color: rgb(1, 1, 1) })
+  page.drawImage(logo, { x: LEFT + 3.5 * MM, y: y(14 * MM + 13 * MM), width: 10 * MM, height: 10 * MM })
   page.drawText('COLÉGIO HARMONIA', { x: LEFT + 17 * MM, y: y(14 * MM + 7 * MM), size: 12, font: fonts.bold, color: rgb(1, 1, 1) })
   page.drawText('DEVOLUTIVA DA REDAÇÃO', { x: LEFT + 17 * MM, y: y(14 * MM + 12.5 * MM), size: 8.5, font: fonts.regular, color: rgb(1, 1, 1) })
   const gradeText = input.finalGrade.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
