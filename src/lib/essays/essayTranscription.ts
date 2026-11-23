@@ -138,7 +138,36 @@ export function alignLineToInk(words: TranscribedWord[], columnInk: number[], px
   const modelStart = words[0]!.x0
   const modelSpan = Math.max(0.01, words.at(-1)!.x1 - modelStart)
   const scale = (inkEnd - inkStart) / modelSpan
-  return words.map((word) => ({ ...word, x0: inkStart + (word.x0 - modelStart) * scale, x1: inkStart + (word.x1 - modelStart) * scale }))
+  const rescaled = words.map((word) => ({ ...word, x0: inkStart + (word.x0 - modelStart) * scale, x1: inkStart + (word.x1 - modelStart) * scale }))
+  // Cada bloco de tinta vai para a palavra cujo trecho reescalado contém o meio do bloco (ou a mais próxima).
+  const assigned = rescaled.map(() => [] as Array<[number, number]>)
+  for (const segment of segments) {
+    const middle = (segment[0] + segment[1] + 1) / 2 / width
+    let best = 0
+    let bestDistance = Infinity
+    rescaled.forEach((word, index) => {
+      const distance = middle < word.x0 ? word.x0 - middle : middle > word.x1 ? middle - word.x1 : 0
+      if (distance < bestDistance) { best = index; bestDistance = distance }
+    })
+    assigned[best]!.push(segment)
+  }
+  const centers = rescaled.map((word) => (word.x0 + word.x1) / 2)
+  const snapped = rescaled.map((word, index) => {
+    const own = assigned[index]!
+    if (!own.length) return word
+    const x0 = own[0]![0] / width
+    const x1 = (own.at(-1)![1] + 1) / width
+    // Bloco que cobre o meio de outra palavra junta palavras: aí a escala é mais confiável.
+    const coversNeighbor = centers.some((center, other) => other !== index && center > x0 && center < x1)
+    return coversNeighbor ? word : { ...word, x0, x1 }
+  })
+  // Mantém a ordem: uma palavra sem bloco próprio não invade as vizinhas.
+  for (let index = 1; index < snapped.length; index++) {
+    const previous = snapped[index - 1]!
+    const current = snapped[index]!
+    if (current.x0 < previous.x1) snapped[index] = { ...current, x0: previous.x1, x1: Math.max(current.x1, previous.x1 + 0.005) }
+  }
+  return snapped
 }
 
 /** Mede a tinta de cada linha no recorte da área de escrita e alinha as palavras. */
