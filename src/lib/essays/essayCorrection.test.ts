@@ -6,7 +6,7 @@ import { effectiveMarks, gradeTeacherReview, teacherReviewSchema } from './essay
 import type { EssayPromptDraft } from './essayPromptDraft'
 import { buildEssayRubric, type EssaySegment, type PlannedEssayUnit } from './essayRubric'
 import { essayWritingGeometry } from './essaySheetPdf'
-import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, inkThreshold, lineText, normalizeTranscription, renumberByInk, respaceLine, type EssayTranscription } from './essayTranscription'
+import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, inkThreshold, lineText, mergeTinyRuns, normalizeTranscription, renumberByInk, respaceLine, splitRunsIntoWords, type EssayTranscription } from './essayTranscription'
 
 type FixtureUnit = PlannedEssayUnit & { segment: EssaySegment; gradeYear: number }
 const units = (planning2026.units as FixtureUnit[]).filter((unit) => unit.segment === 'anos-finais' && unit.gradeYear === 9)
@@ -170,5 +170,35 @@ describe('limite de tinta pelo papel', () => {
     expect(inkThreshold(Buffer.alloc(3000, 250))).toBe(175)
     expect(inkThreshold(Buffer.alloc(3000, 225))).toBe(150)
     expect(inkThreshold(Buffer.alloc(3000, 255))).toBe(180)
+  })
+})
+
+describe('divisão da linha nos maiores vãos', () => {
+  it('cursiva com vãos dentro da palavra: escolhe os N−1 maiores, guiado pela IA', () => {
+    // "Portanto, passo": vão de 4 px dentro de "Portanto", vão de 25 px entre as palavras.
+    const runs: Array<[number, number]> = [[0, 40], [44, 90], [115, 160], [166, 200]]
+    expect(splitRunsIntoWords(runs, [100], 8)).toEqual([[0, 90], [115, 200]])
+  })
+
+  it('a dica da IA desempata vãos parecidos', () => {
+    const runs: Array<[number, number]> = [[0, 40], [60, 100], [120, 160]]
+    expect(splitRunsIntoWords(runs, [110], 8)).toEqual([[0, 100], [120, 160]])
+    expect(splitRunsIntoWords(runs, [50], 8)).toEqual([[0, 40], [60, 160]])
+  })
+
+  it('menos vãos que separações: devolve null para usar a escala', () => {
+    expect(splitRunsIntoWords([[0, 100]], [50], 8)).toBeNull()
+  })
+
+  it('acento solto não vira palavra', () => {
+    expect(mergeTinyRuns([[0, 40], [52, 53], [70, 120]], 7)).toEqual([[0, 53], [70, 120]])
+  })
+
+  it('linha inteira: posições saem dos vãos reais', () => {
+    const ink = new Array(400).fill(0)
+    for (const [a, b] of [[10, 60], [64, 110], [140, 200], [230, 300]]) for (let x = a; x <= b; x++) ink[x] = 3
+    const words = [{ t: 'Portanto,', x0: 0.02, x1: 0.2 }, { t: 'passo', x0: 0.22, x1: 0.4 }, { t: 'dizer', x0: 0.45, x1: 0.6 }]
+    const aligned = alignLineToInk(words, ink, 8)
+    expect(aligned.map((word) => [Math.round(word.x0 * 400), Math.round(word.x1 * 400)])).toEqual([[10, 111], [140, 201], [230, 301]])
   })
 })

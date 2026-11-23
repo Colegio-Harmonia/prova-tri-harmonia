@@ -124,14 +124,80 @@ export function inkSegments(columnInk: number[], gap: number, minWidth: number):
   return segments.filter(([a, b]) => b - a + 1 >= minWidth)
 }
 
+/** Junta manchas estreitas (acento, pingo, sujeira) ao trecho de tinta mais próximo. */
+export function mergeTinyRuns(runs: Array<[number, number]>, minWidth: number): Array<[number, number]> {
+  const result = runs.map((run) => [...run] as [number, number])
+  for (let index = 0; index < result.length; index++) {
+    const run = result[index]!
+    if (run[1] - run[0] + 1 >= minWidth || result.length === 1) continue
+    const leftGap = index > 0 ? run[0] - result[index - 1]![1] : Infinity
+    const rightGap = index < result.length - 1 ? result[index + 1]![0] - run[1] : Infinity
+    const target = leftGap <= rightGap ? index - 1 : index + 1
+    result[target] = [Math.min(result[target]![0], run[0]), Math.max(result[target]![1], run[1])]
+    result.splice(index, 1)
+    index = Math.max(-1, Math.min(index, target) - 1)
+  }
+  return result
+}
+
+/**
+ * A linha tem N palavras, logo N−1 separações. Entre os vãos de tinta da
+ * linha, escolhe os N−1 que maximizam largura do vão menos a distância até a
+ * separação esperada pela IA (em ordem, por programação dinâmica). Devolve os
+ * N trechos, ou null quando há menos vãos que separações.
+ */
+export function splitRunsIntoWords(runs: Array<[number, number]>, expectedBoundaries: number[], pxPerMm: number): Array<[number, number]> | null {
+  const needed = expectedBoundaries.length
+  if (needed === 0) return runs.length ? [[runs[0]![0], runs.at(-1)![1]]] : null
+  const gaps = runs.slice(1).map((run, index) => ({ after: index, width: run[0] - runs[index]![1], center: (run[0] + runs[index]![1]) / 2 }))
+  if (gaps.length < needed) return null
+  const score = (gap: (typeof gaps)[number], boundary: number) => gap.width / pxPerMm - 0.04 * Math.abs(gap.center - boundary) / pxPerMm
+  const best: number[][] = expectedBoundaries.map(() => gaps.map(() => -Infinity))
+  const from: number[][] = expectedBoundaries.map(() => gaps.map(() => -1))
+  for (let k = 0; k < needed; k++) {
+    for (let j = k; j <= gaps.length - (needed - k); j++) {
+      const own = score(gaps[j]!, expectedBoundaries[k]!)
+      if (k === 0) { best[k]![j] = own; continue }
+      for (let i = k - 1; i < j; i++) {
+        const total = best[k - 1]![i]! + own
+        if (total > best[k]![j]!) { best[k]![j] = total; from[k]![j] = i }
+      }
+    }
+  }
+  let last = -1
+  let top = -Infinity
+  best[needed - 1]!.forEach((value, index) => { if (value > top) { top = value; last = index } })
+  const chosen: number[] = []
+  for (let k = needed - 1; k >= 0; k--) { chosen.unshift(gaps[last]!.after); last = from[k]![last]! }
+  const words: Array<[number, number]> = []
+  let start = 0
+  for (const after of [...chosen, runs.length - 1]) {
+    words.push([runs[start]![0], runs[after]![1]])
+    start = after + 1
+  }
+  return words
+}
+
 /**
  * A IA lê bem o texto, mas mede mal a posição. Aqui a posição vem da imagem:
- * se a linha tem um bloco de tinta por palavra, cada palavra fica no seu
- * bloco; senão, as posições da IA são reescaladas para o trecho real de tinta.
+ * a linha é dividida nos vãos de tinta mais largos (tantos quantas as
+ * separações entre palavras), guiados pela posição aproximada da IA. Se não
+ * houver vãos suficientes, as posições da IA são reescaladas e encaixadas.
  */
 export function alignLineToInk(words: TranscribedWord[], columnInk: number[], pxPerMm: number): TranscribedWord[] {
   if (!words.length) return words
   const width = columnInk.length
+  const runs = mergeTinyRuns(inkSegments(columnInk, Math.max(1, Math.round(0.5 * pxPerMm)), 1), Math.max(2, Math.round(0.9 * pxPerMm)))
+  if (runs.length) {
+    const inkStart = runs[0]![0]
+    const inkEnd = runs.at(-1)![1] + 1
+    const modelStart = words[0]!.x0
+    const modelSpan = Math.max(0.01, words.at(-1)!.x1 - modelStart)
+    const toPx = (fraction: number) => inkStart + ((fraction - modelStart) / modelSpan) * (inkEnd - inkStart)
+    const expected = words.slice(1).map((word, index) => toPx((words[index]!.x1 + word.x0) / 2))
+    const split = splitRunsIntoWords(runs, expected, pxPerMm)
+    if (split) return words.map((word, index) => ({ ...word, x0: split[index]![0] / width, x1: (split[index]![1] + 1) / width }))
+  }
   const segments = inkSegments(columnInk, Math.round(1.6 * pxPerMm), Math.max(2, Math.round(0.4 * pxPerMm)))
   if (!segments.length) return words
   if (segments.length === words.length) return words.map((word, index) => ({ ...word, x0: segments[index]![0] / width, x1: (segments[index]![1] + 1) / width }))
