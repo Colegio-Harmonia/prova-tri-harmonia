@@ -1,5 +1,8 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth/auth'
+import { ESSAY_GENRES } from '@/lib/essays/essayPromptGenerator'
+import EssayPromptStudio from './essay-prompt-studio'
 import { buildEssayRubric, ENEM_ESSAY_LEVELS, type EssaySegment } from '@/lib/essays/essayRubric'
 import type { ClassifiedEssaySkill } from '@/lib/essays/essaySkillClassifier'
 import { loadPlannedEssayUnits } from '@/lib/essays/plannedEssayUnits'
@@ -33,25 +36,44 @@ function SkillChips({ skills, tone }: { skills: ClassifiedEssaySkill[]; tone: 's
   </ul>
 }
 
-export default async function EssayRubricPage(props: { searchParams: Promise<{ serie?: string; bimestre?: string; ano?: string }> }) {
+function EssayTabs({ active }: { active: 'gerar' | 'matriz' }) {
+  const tabClass = (on: boolean) => `min-h-10 border-b-2 px-4 py-2 text-sm font-medium ${on ? 'border-harmonia-green text-content-primary' : 'border-transparent text-content-secondary hover:text-content-primary'}`
+  return <nav aria-label="Seções da redação" className="flex gap-1 overflow-x-auto border-b border-border">
+    <Link href="/redacao" aria-current={active === 'gerar' ? 'page' : undefined} className={tabClass(active === 'gerar')}>Gerar proposta</Link>
+    <Link href="/redacao?aba=matriz" aria-current={active === 'matriz' ? 'page' : undefined} className={tabClass(active === 'matriz')}>Matriz de correção</Link>
+  </nav>
+}
+
+export default async function EssayRubricPage(props: { searchParams: Promise<{ serie?: string; bimestre?: string; ano?: string; aba?: string }> }) {
   const session = await auth()
   if (!session?.user) redirect('/login')
   const params = await props.searchParams
   const grade = GRADES.find((item) => item.value === params.serie) ?? GRADES[3]!
   const bimester = Math.min(4, Math.max(1, Number(params.bimestre) || 4))
   const academicYear = Number(params.ano) || 2026
+  const header = <div>
+    <h1 className="text-lg font-semibold">Redação</h1>
+    <p className="mt-1 max-w-3xl text-sm text-content-secondary">Protótipo. A proposta e a régua de correção saem do planejamento aprovado de Língua Portuguesa até o bimestre escolhido. Do 6º ao 9º ano, as habilidades BNCC planejadas; no Ensino Médio, as competências do INEP.</p>
+  </div>
+
+  if (params.aba !== 'matriz') {
+    return <div className="space-y-5">
+      {header}
+      <EssayTabs active="gerar" />
+      <EssayPromptStudio grades={GRADES} genres={ESSAY_GENRES} />
+    </div>
+  }
 
   const units = await loadPlannedEssayUnits({ academicYear, segment: grade.segment, gradeYear: grade.gradeYear, bimester })
   const rubric = buildEssayRubric({ segment: grade.segment, gradeYear: grade.gradeYear, bimester, units })
   const selectClass = 'min-h-10 rounded-md border border-border bg-surface px-3 text-sm'
 
   return <div className="space-y-5">
-    <div>
-      <h1 className="text-lg font-semibold">Redação · matriz de correção</h1>
-      <p className="mt-1 max-w-3xl text-sm text-content-secondary">Protótipo. Mostra como uma redação seria corrigida, a partir do planejamento aprovado de Língua Portuguesa até o bimestre escolhido. Do 6º ao 9º ano, os critérios vêm das habilidades BNCC planejadas; no Ensino Médio, das competências do INEP.</p>
-    </div>
+    {header}
+    <EssayTabs active="matriz" />
 
     <form method="get" className="flex flex-wrap items-end gap-3">
+      <input type="hidden" name="aba" value="matriz" />
       <label className="flex flex-col gap-1 text-sm font-medium">Ano letivo
         <select name="ano" defaultValue={String(academicYear)} className={selectClass}>
           <option value="2026">2026</option>
