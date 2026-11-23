@@ -173,6 +173,20 @@ export function alignLineToInk(words: TranscribedWord[], columnInk: number[], px
 }
 
 /**
+ * Limite de tinta calculado pelo papel do próprio scan: caneta clara ou
+ * escura, o que fica bem abaixo do tom do papel é escrita. Pautas impressas
+ * ficam fora porque as faixas medidas não incluem a linha da pauta.
+ */
+export function inkThreshold(gray: Uint8Array | Buffer) {
+  const histogram = new Array<number>(256).fill(0)
+  for (let index = 0; index < gray.length; index += 3) histogram[gray[index]!]! += 1
+  let paper = 255
+  let peak = -1
+  for (let value = 128; value < 256; value++) if (histogram[value]! > peak) { peak = histogram[value]!; paper = value }
+  return Math.max(110, Math.min(180, paper - 75))
+}
+
+/**
  * A IA costuma não contar linha pulada e numera o texto uma linha acima.
  * Quando o número de linhas com tinta bate com o de linhas transcritas, a
  * numeração vem da imagem: a n-ésima linha escrita vai para a n-ésima pauta com tinta.
@@ -193,7 +207,8 @@ export async function alignTranscriptionToInk(writingArea: Buffer, transcription
   // Ignora 1,5 mm à esquerda (linha de margem) e as pautas, que são claras demais para passar no limiar.
   const skipLeft = Math.round(1.5 * pxPerMm)
 
-  // Pauta com tinta: miolo da faixa (sem pernas de letras da linha de cima) com escrita em mais de 2% da largura.
+  const ink = inkThreshold(data)
+  // Pauta com tinta: miolo da faixa (sem pernas de letras da linha de cima) com escrita em mais de 1% da largura.
   const inkedBands: number[] = []
   for (let number = 1; number <= totalLines; number++) {
     const top = Math.round((number - 1) * lineHeight + lineHeight * 0.3)
@@ -202,10 +217,10 @@ export async function alignTranscriptionToInk(writingArea: Buffer, transcription
     let inkColumns = 0
     for (let x = skipLeft; x < info.width; x++) {
       let dark = 0
-      for (let y = top; y < bottom; y++) if (data[y * info.width + x]! < 120) dark++
+      for (let y = top; y < bottom; y++) if (data[y * info.width + x]! < ink) dark++
       if (dark >= 2) inkColumns++
     }
-    if (inkColumns > info.width * 0.02) inkedBands.push(number)
+    if (inkColumns > info.width * 0.01) inkedBands.push(number)
   }
   const renumbered = renumberByInk(transcription.lines, inkedBands)
 
@@ -216,7 +231,7 @@ export async function alignTranscriptionToInk(writingArea: Buffer, transcription
     const columnInk = new Array<number>(info.width).fill(0)
     for (let y = top; y < bottom; y++) {
       const row = y * info.width
-      for (let x = skipLeft; x < info.width; x++) if (data[row + x]! < 120) columnInk[x]! += 1
+      for (let x = skipLeft; x < info.width; x++) if (data[row + x]! < ink) columnInk[x]! += 1
     }
     const threshold = Math.max(1, Math.round((bottom - top) * 0.04))
     return { ...line, words: alignLineToInk(line.words, columnInk.map((value) => (value >= threshold ? value : 0)), pxPerMm) }

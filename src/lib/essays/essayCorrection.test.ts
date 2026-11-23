@@ -6,7 +6,7 @@ import { effectiveMarks, gradeTeacherReview, teacherReviewSchema } from './essay
 import type { EssayPromptDraft } from './essayPromptDraft'
 import { buildEssayRubric, type EssaySegment, type PlannedEssayUnit } from './essayRubric'
 import { essayWritingGeometry } from './essaySheetPdf'
-import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, lineText, normalizeTranscription, renumberByInk, respaceLine, type EssayTranscription } from './essayTranscription'
+import { alignLineToInk, alignTranscriptionToInk, cropWritingArea, inkSegments, inkThreshold, lineText, normalizeTranscription, renumberByInk, respaceLine, type EssayTranscription } from './essayTranscription'
 
 type FixtureUnit = PlannedEssayUnit & { segment: EssaySegment; gradeYear: number }
 const units = (planning2026.units as FixtureUnit[]).filter((unit) => unit.segment === 'anos-finais' && unit.gradeYear === 9)
@@ -162,5 +162,13 @@ describe('numeração pela tinta', () => {
     const result = renumberByInk(lines, [1, 3])
     expect(result.matched).toBe(false)
     expect(result.lines).toBe(lines)
+  })
+})
+
+describe('limite de tinta pelo papel', () => {
+  it('papel branco aceita caneta clara; papel acinzentado sobe o limite junto', () => {
+    expect(inkThreshold(Buffer.alloc(3000, 250))).toBe(175)
+    expect(inkThreshold(Buffer.alloc(3000, 225))).toBe(150)
+    expect(inkThreshold(Buffer.alloc(3000, 255))).toBe(180)
   })
 })
