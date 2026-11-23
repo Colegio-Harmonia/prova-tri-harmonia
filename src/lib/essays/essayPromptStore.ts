@@ -171,6 +171,12 @@ export async function snapshotEssaySheets(viewer: Viewer, promptId: number, cour
         issuedBy: viewer.id,
       })))
     }
+    // Folha emitida antes de o Google liberar o e-mail do aluno: completa agora.
+    const emailById = new Map(roster.filter((student) => student.email).map((student) => [student.classroomStudentId, student.email!]))
+    for (const sheet of existing) {
+      const email = emailById.get(sheet.classroomStudentId)
+      if (email && email !== sheet.studentEmailSnapshot) await tx.update(essaySheets).set({ studentEmailSnapshot: email }).where(eq(essaySheets.id, sheet.id))
+    }
     return { created: missing.length, total: existing.length + missing.length }
   })
 }
