@@ -17,7 +17,7 @@ try:
 except ImportError:
     zxingcpp = None
 
-READER_VERSION = "ptr1-ptr2-ptr3-qr-v7"
+READER_VERSION = "ptr1-ptr2-ptr3-qr-v8"
 QR_DECODE_BUDGET_MS = 4_500
 
 MM = 300 / 25.4
@@ -38,7 +38,7 @@ TARGET = np.float32([
 def fail(code):
     return {"qrToken": None, "qrFailureCode": "QR_NOT_FOUND", "qrRotation": None, "qualityScore": 0.0, "exceptionCode": code, "bubbles": []}
 
-def marker_centers(gray):
+def marker_centers(gray, allow_affine=False):
     _, threshold = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
     # Scanners with a white page border often break the lower-right fiducial
@@ -46,6 +46,7 @@ def marker_centers(gray):
     # A tiny close reconnects those islands without touching the QR/modules or
     # changing the coordinates used for rectification.
     closed = cv2.morphologyEx(threshold, cv2.MORPH_CLOSE, kernel)
+    affine_points = None
     for thresh_img in [threshold, cv2.morphologyEx(threshold, cv2.MORPH_OPEN, kernel), closed]:
         contours, _ = cv2.findContours(thresh_img, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         h, w = gray.shape[:2]
@@ -70,12 +71,18 @@ def marker_centers(gray):
         for qx, qy, in_band in quadrants:
             corner_candidates = [point for point in candidates if in_band(point[0], point[1])]
             result.append(min(corner_candidates, key=lambda point: (point[0] - qx) ** 2 + (point[1] - qy) ** 2, default=None))
+        if allow_affine and result[3] is None and all(point is not None for point in result[:3]):
+            tl, tr, bl = np.float32([point[:2] for point in result[:3]])
+            if (abs(tr[1] - tl[1]) <= .03 * h and abs(bl[0] - tl[0]) <= .03 * w
+                    and .70 * w <= tr[0] - tl[0] <= .95 * w
+                    and .70 * h <= bl[1] - tl[1] <= .95 * h):
+                affine_points = np.float32([tl, tr, bl])
         if any(point is None for point in result) or len({(round(p[0]), round(p[1])) for p in result}) != 4:
             continue
         points = np.float32([[p[0], p[1]] for p in result])
         if validate_marker_geometry(points, gray.shape):
             return points
-    return None
+    return affine_points
 
 
 def validate_marker_geometry(points, shape):
@@ -112,9 +119,12 @@ def validate_marker_geometry(points, shape):
         return False
     return True
 
-def rectify(image):
+def rectify(image, allow_affine=False):
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    points = marker_centers(gray)
+    points = marker_centers(gray, allow_affine)
+    if points is not None and len(points) == 3:
+        matrix = cv2.getAffineTransform(points, TARGET[:3])
+        return cv2.warpAffine(image, matrix, (WIDTH, HEIGHT), borderValue=(255, 255, 255)), False
     if points is None or not validate_marker_geometry(points, image.shape):
         return image, False
     matrix = cv2.getPerspectiveTransform(points, TARGET)
@@ -311,11 +321,9 @@ def normalize_page(image):
     raw_qr, raw_rotation, raw_engine, raw_attempts, raw_duration_ms = decode_qr_robust(working)
     if raw_qr:
         oriented = cv2.rotate(working, rot_map[raw_rotation]) if raw_rotation else working
-        normalized, markers_found = rectify(oriented)
-        if not markers_found:
-            # A page with a readable QR but damaged fiducials remains useful
-            # for identity and manual review. Never invent a homography.
-            normalized = oriented
+        # The QR supplies orientation before any three-marker alignment.
+        # Keep MARKERS_MISSING so the teacher can review that fallback.
+        normalized, markers_found = rectify(oriented, allow_affine=True)
         qr_text, rotation = raw_qr, raw_rotation
         qr_engine, qr_attempts, qr_duration_ms = raw_engine, raw_attempts, raw_duration_ms
     else:
