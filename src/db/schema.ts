@@ -1087,8 +1087,9 @@ export const recoveryRounds = pgTable('recovery_rounds', {
 /**
  * smallSample: entrou com menos de 3 questões avaliadas (fallback quando o aluno não tem nenhuma fraca com amostra suficiente).
  * missedBimester: não é habilidade, é o marcador "faltou à prova do bimestre" (todo o conteúdo do bimestre entra na recuperação).
+ * chapterRowIndex: não é habilidade, é um capítulo abaixo de 60% no diagnóstico por conteúdo (questões sem BNCC planejada).
  */
-export type RecoverySkill = { code: string; description: string | null; masteryPercent: number | null; itemCount: number; smallSample?: boolean; missedBimester?: number }
+export type RecoverySkill = { code: string; description: string | null; masteryPercent: number | null; itemCount: number; smallSample?: boolean; missedBimester?: number; chapterRowIndex?: number }
 export type RecoveryContentPlanItem = { unitRowIndex: number; questionCount: number; priority: 'alta' | 'media' | 'baixa'; visualAid: 'auto' | 'obrigatorio' | 'sem_imagem' }
 
 export const recoveryStudents = pgTable('recovery_students', {

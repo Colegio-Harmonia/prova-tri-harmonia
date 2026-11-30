@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateStudentMastery, type MasteryEvidenceItem, type PlannedMasterySkill } from '@/lib/curriculum/studentMastery'
-import { buildRecoveryContentPlan, distributeRecoveryQuestions, focusCodesFor, missedExamSkill, evidenceForPeriod, periodBimesters, periodLabel, plannedForPeriod, selectRecoverySkills, validateRecoveryContentPlan } from './recoveryPlan'
+import { buildRecoveryContentPlan, distributeRecoveryQuestions, focusCodesFor, missedExamSkill, selectWeakChapters, evidenceForPeriod, periodBimesters, periodLabel, plannedForPeriod, selectRecoverySkills, validateRecoveryContentPlan } from './recoveryPlan'
 
 const scope = { academicYear: 2026, segment: 'anos-finais', gradeYear: 7, subject: 'Matemática' }
 
@@ -162,5 +162,37 @@ describe('aluno que faltou à prova do bimestre', () => {
 
   it('o marcador não vai como código BNCC para a geração', () => {
     expect(focusCodesFor([{ code: 'EF06LP01', description: null, masteryPercent: 20, itemCount: 4 }, missedExamSkill(4)])).toEqual(['EF06LP01'])
+  })
+})
+
+describe('diagnóstico por conteúdo (capítulo)', () => {
+  // Inglês 4º B, prova 533: 3 questões do cap. 1, 3 do cap. 2, 2 do cap. 3.
+  const units = [
+    { rowIndex: 0, codes: [], bimester: 4, title: '1. How are you today?' },
+    { rowIndex: 1, codes: [], bimester: 4, title: '2. The five senses' },
+    { rowIndex: 2, codes: [], bimester: 4, title: '1. Wild animals' },
+    { rowIndex: 3, codes: [], bimester: 3, title: '1. Wild animals' },
+  ]
+  const q = (title: string, earned: number, bimester = 4) => ({ title, bimester, earnedPoints: earned, possiblePoints: 1, questions: 1 })
+
+  it('capítulo abaixo de 60% vira item fraco, casando título e bimestre', () => {
+    const weak = selectWeakChapters(units, [
+      q('1. How are you today?', 1), q('1. How are you today?', 0), q('1. How are you today?', 0),
+      q('2. The five senses', 1), q('2. The five senses', 1), q('2. The five senses', 0),
+      q('1. Wild  animals', 0), q('1. Wild animals', 1),
+      q('Capítulo que não está no planejamento', 0),
+    ])
+    expect(weak.map((skill) => [skill.chapterRowIndex, skill.masteryPercent, skill.itemCount, skill.smallSample ?? false])).toEqual([
+      [0, 33.3, 3, false],
+      [2, 50, 2, true],
+    ])
+  })
+
+  it('o capítulo fraco recebe as questões e não vai como BNCC', () => {
+    const weak = selectWeakChapters(units, [q('1. How are you today?', 0), q('1. How are you today?', 0), q('1. How are you today?', 1), q('2. The five senses', 0), q('2. The five senses', 0), q('2. The five senses', 0)])
+    const { contentPlan } = buildRecoveryContentPlan(units, weak, 10)
+    expect(contentPlan.map((item) => item.unitRowIndex)).toEqual([0, 1])
+    expect(contentPlan.reduce((sum, item) => sum + item.questionCount, 0)).toBe(10)
+    expect(focusCodesFor(weak)).toEqual([])
   })
 })

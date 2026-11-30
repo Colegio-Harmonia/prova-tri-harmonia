@@ -23,6 +23,12 @@
 //    `missedBimester` na lista de fracas e todos os capítulos planejados do
 //    bimestre recebem peso de habilidade a 0%. Funciona mesmo quando o
 //    planejamento não tem BNCC (Inglês dos anos iniciais).
+// 5. Diagnóstico por CONTEÚDO (30/11/2026, Inglês 4º B e 2º EM): Inglês dos
+//    anos iniciais não tem BNCC, e no 2º EM o planejamento não lista os
+//    códigos da prova. Questão cujo código não está planejado no período
+//    conta para o capítulo de onde saiu (`curriculumSnapshot.unitTitle`);
+//    capítulo abaixo de 60% entra como `chapterRowIndex`, com o déficit como
+//    peso. Menos de 3 questões no capítulo fica marcado `smallSample`.
 
 import { MASTERY_RULES, type MasteryEvidenceItem, type PlannedMasterySkill, type StudentMasteryRow } from '@/lib/curriculum/studentMastery'
 import type { RecoveryContentPlanItem, RecoverySkill } from '@/db/schema'
@@ -115,7 +121,50 @@ export function distributeRecoveryQuestions(weak: RecoverySkill[], questionCount
   return distributeByWeight(weak.map((skill) => ({ item: skill.code, weight: deficit(skill) })), questionCount).map(({ item, count }) => ({ code: item, questionCount: count }))
 }
 
-export type RecoveryUnit = { rowIndex: number; codes: string[]; bimester?: number | null }
+export type RecoveryUnit = { rowIndex: number; codes: string[]; bimester?: number | null; title?: string }
+
+export function isChapterSkill(skill: RecoverySkill) {
+  return typeof skill.chapterRowIndex === 'number'
+}
+
+export function normalizeChapterTitle(title: string) {
+  return title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`´]/g, "'").replace(/\s+/g, ' ').trim().toLocaleLowerCase('pt-BR')
+}
+
+/** Pontos de um aluno num capítulo (questões sem BNCC planejada no período). */
+export type ChapterEvidence = { title: string; bimester: number; earnedPoints: number; possiblePoints: number; questions: number }
+
+/**
+ * Capítulos do período em que o aluno ficou abaixo de 60%. Casa pelo título
+ * do capítulo (e pelo bimestre, quando o capítulo tem um); capítulo da prova
+ * que o planejamento do período não tem fica de fora.
+ */
+export function selectWeakChapters(units: RecoveryUnit[], evidence: ChapterEvidence[]): RecoverySkill[] {
+  const totals = new Map<number, { unit: RecoveryUnit; earned: number; possible: number; questions: number }>()
+  for (const item of evidence) {
+    const title = normalizeChapterTitle(item.title)
+    const unit = units.find((candidate) => candidate.title && normalizeChapterTitle(candidate.title) === title && (candidate.bimester == null || candidate.bimester === item.bimester))
+    if (!unit) continue
+    const current = totals.get(unit.rowIndex) ?? { unit, earned: 0, possible: 0, questions: 0 }
+    current.earned += item.earnedPoints
+    current.possible += item.possiblePoints
+    current.questions += item.questions
+    totals.set(unit.rowIndex, current)
+  }
+  return [...totals.values()]
+    .filter((total) => total.possible > 0)
+    .map((total) => ({ ...total, percent: Math.round((total.earned / total.possible) * 1000) / 10 }))
+    .filter((total) => total.percent < MASTERY_RULES.nearMasteryPercent)
+    .sort((a, b) => a.percent - b.percent || a.unit.rowIndex - b.unit.rowIndex)
+    .map((total) => ({
+      code: `CAP-${total.unit.rowIndex}`,
+      description: total.unit.title ?? null,
+      masteryPercent: total.percent,
+      itemCount: total.questions,
+      chapterRowIndex: total.unit.rowIndex,
+      ...(total.questions < MASTERY_RULES.minItemsForReading ? { smallSample: true } : {}),
+    }))
+}
 
 /** Marcador de "faltou à prova do bimestre": entra todo o conteúdo planejado do bimestre. */
 export function missedExamSkill(bimester: number): RecoverySkill {
@@ -132,9 +181,9 @@ export function isMissedExamSkill(skill: RecoverySkill) {
   return typeof skill.missedBimester === 'number'
 }
 
-/** Códigos BNCC de verdade (sem os marcadores de falta), para o foco da geração. */
+/** Códigos BNCC de verdade (sem marcadores de falta nem capítulos), para o foco da geração. */
 export function focusCodesFor(skills: RecoverySkill[]) {
-  return skills.filter((skill) => !isMissedExamSkill(skill)).map((skill) => skill.code)
+  return skills.filter((skill) => !isMissedExamSkill(skill) && !isChapterSkill(skill)).map((skill) => skill.code)
 }
 
 /**
@@ -144,18 +193,21 @@ export function focusCodesFor(skills: RecoverySkill[]) {
  * ele tem (uma habilidade presente em dois capítulos divide o peso). Fracas
  * que nenhum capítulo do período planeja voltam em `unplannedCodes`.
  * Capítulo de bimestre em que o aluno faltou à prova soma o peso de uma
- * habilidade a 0% (capítulo sem bimestre conta como do bimestre faltado).
+ * habilidade a 0% (capítulo sem bimestre conta como do bimestre faltado);
+ * capítulo fraco do diagnóstico por conteúdo soma o próprio déficit.
  */
 export function buildRecoveryContentPlan(units: RecoveryUnit[], weak: RecoverySkill[], questionCount: number): { contentPlan: RecoveryContentPlanItem[]; unplannedCodes: string[] } {
   const missedBimesters = new Set(weak.filter(isMissedExamSkill).map((skill) => skill.missedBimester!))
-  const weakByCode = new Map(weak.filter((skill) => !isMissedExamSkill(skill)).map((skill) => [skill.code.toUpperCase(), skill]))
+  const weakChapters = new Map(weak.filter(isChapterSkill).map((skill) => [skill.chapterRowIndex!, skill]))
+  const weakByCode = new Map(weak.filter((skill) => !isMissedExamSkill(skill) && !isChapterSkill(skill)).map((skill) => [skill.code.toUpperCase(), skill]))
   const unitsByCode = new Map<string, number>()
   for (const unit of units) for (const code of new Set(unit.codes.map((value) => value.toUpperCase()))) if (weakByCode.has(code)) unitsByCode.set(code, (unitsByCode.get(code) ?? 0) + 1)
   const missedWeight = MASTERY_RULES.nearMasteryPercent
   const weighted = units.map((unit) => {
     const codes = [...new Set(unit.codes.map((value) => value.toUpperCase()))].filter((code) => weakByCode.has(code))
     const missed = missedBimesters.size > 0 && (unit.bimester == null || missedBimesters.has(unit.bimester))
-    return { item: unit.rowIndex, weight: codes.reduce((sum, code) => sum + deficit(weakByCode.get(code)!) / unitsByCode.get(code)!, 0) + (missed ? missedWeight : 0) }
+    const chapter = weakChapters.get(unit.rowIndex)
+    return { item: unit.rowIndex, weight: codes.reduce((sum, code) => sum + deficit(weakByCode.get(code)!) / unitsByCode.get(code)!, 0) + (missed ? missedWeight : 0) + (chapter ? deficit(chapter) : 0) }
   }).filter((entry) => entry.weight > 0)
     // Mais pesado primeiro; empate na ordem do planejamento.
     .sort((a, b) => b.weight - a.weight || a.item - b.item)
