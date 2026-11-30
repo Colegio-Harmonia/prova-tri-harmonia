@@ -17,6 +17,12 @@
 //    por habilidade, o restante proporcional à distância até 60% (quem está
 //    mais longe recebe mais). Se houver mais habilidades que questões, ficam
 //    as de menor aproveitamento.
+// 4. Aluno que FALTOU à prova de um bimestre do período (30/11/2026, lotes 6
+//    e 28, prof. Luiz): sem correção não há como medir habilidade, então ele
+//    precisa fazer a prova daquele bimestre. Entra um marcador
+//    `missedBimester` na lista de fracas e todos os capítulos planejados do
+//    bimestre recebem peso de habilidade a 0%. Funciona mesmo quando o
+//    planejamento não tem BNCC (Inglês dos anos iniciais).
 
 import { MASTERY_RULES, type MasteryEvidenceItem, type PlannedMasterySkill, type StudentMasteryRow } from '@/lib/curriculum/studentMastery'
 import type { RecoveryContentPlanItem, RecoverySkill } from '@/db/schema'
@@ -109,7 +115,27 @@ export function distributeRecoveryQuestions(weak: RecoverySkill[], questionCount
   return distributeByWeight(weak.map((skill) => ({ item: skill.code, weight: deficit(skill) })), questionCount).map(({ item, count }) => ({ code: item, questionCount: count }))
 }
 
-export type RecoveryUnit = { rowIndex: number; codes: string[] }
+export type RecoveryUnit = { rowIndex: number; codes: string[]; bimester?: number | null }
+
+/** Marcador de "faltou à prova do bimestre": entra todo o conteúdo planejado do bimestre. */
+export function missedExamSkill(bimester: number): RecoverySkill {
+  return {
+    code: `FALTOU-${bimester}BIM`,
+    description: `Faltou à prova do ${bimester}º bimestre: entra todo o conteúdo planejado do bimestre.`,
+    masteryPercent: null,
+    itemCount: 0,
+    missedBimester: bimester,
+  }
+}
+
+export function isMissedExamSkill(skill: RecoverySkill) {
+  return typeof skill.missedBimester === 'number'
+}
+
+/** Códigos BNCC de verdade (sem os marcadores de falta), para o foco da geração. */
+export function focusCodesFor(skills: RecoverySkill[]) {
+  return skills.filter((skill) => !isMissedExamSkill(skill)).map((skill) => skill.code)
+}
 
 /**
  * Matriz por capítulo do aluno (a "Distribuição planejada por capítulo" da
@@ -117,14 +143,19 @@ export type RecoveryUnit = { rowIndex: number; codes: string[] }
  * habilidade fraca; o peso do capítulo é a soma dos déficits das fracas que
  * ele tem (uma habilidade presente em dois capítulos divide o peso). Fracas
  * que nenhum capítulo do período planeja voltam em `unplannedCodes`.
+ * Capítulo de bimestre em que o aluno faltou à prova soma o peso de uma
+ * habilidade a 0% (capítulo sem bimestre conta como do bimestre faltado).
  */
 export function buildRecoveryContentPlan(units: RecoveryUnit[], weak: RecoverySkill[], questionCount: number): { contentPlan: RecoveryContentPlanItem[]; unplannedCodes: string[] } {
-  const weakByCode = new Map(weak.map((skill) => [skill.code.toUpperCase(), skill]))
+  const missedBimesters = new Set(weak.filter(isMissedExamSkill).map((skill) => skill.missedBimester!))
+  const weakByCode = new Map(weak.filter((skill) => !isMissedExamSkill(skill)).map((skill) => [skill.code.toUpperCase(), skill]))
   const unitsByCode = new Map<string, number>()
   for (const unit of units) for (const code of new Set(unit.codes.map((value) => value.toUpperCase()))) if (weakByCode.has(code)) unitsByCode.set(code, (unitsByCode.get(code) ?? 0) + 1)
+  const missedWeight = MASTERY_RULES.nearMasteryPercent
   const weighted = units.map((unit) => {
     const codes = [...new Set(unit.codes.map((value) => value.toUpperCase()))].filter((code) => weakByCode.has(code))
-    return { item: unit.rowIndex, weight: codes.reduce((sum, code) => sum + deficit(weakByCode.get(code)!) / unitsByCode.get(code)!, 0) }
+    const missed = missedBimesters.size > 0 && (unit.bimester == null || missedBimesters.has(unit.bimester))
+    return { item: unit.rowIndex, weight: codes.reduce((sum, code) => sum + deficit(weakByCode.get(code)!) / unitsByCode.get(code)!, 0) + (missed ? missedWeight : 0) }
   }).filter((entry) => entry.weight > 0)
     // Mais pesado primeiro; empate na ordem do planejamento.
     .sort((a, b) => b.weight - a.weight || a.item - b.item)

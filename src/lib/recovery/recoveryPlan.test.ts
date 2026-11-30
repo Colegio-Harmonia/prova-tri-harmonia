@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateStudentMastery, type MasteryEvidenceItem, type PlannedMasterySkill } from '@/lib/curriculum/studentMastery'
-import { buildRecoveryContentPlan, distributeRecoveryQuestions, evidenceForPeriod, periodBimesters, periodLabel, plannedForPeriod, selectRecoverySkills, validateRecoveryContentPlan } from './recoveryPlan'
+import { buildRecoveryContentPlan, distributeRecoveryQuestions, focusCodesFor, missedExamSkill, evidenceForPeriod, periodBimesters, periodLabel, plannedForPeriod, selectRecoverySkills, validateRecoveryContentPlan } from './recoveryPlan'
 
 const scope = { academicYear: 2026, segment: 'anos-finais', gradeYear: 7, subject: 'Matemática' }
 
@@ -127,5 +127,40 @@ describe('buildRecoveryContentPlan', () => {
     expect(validateRecoveryContentPlan(plan, [0], 12)).toMatch(/soma 5/)
     expect(validateRecoveryContentPlan([{ ...plan[0]!, unitRowIndex: 9, questionCount: 12 }], [0], 12)).toMatch(/não pertence/)
     expect(validateRecoveryContentPlan([{ ...plan[0]!, questionCount: 6 }, { ...plan[0]!, questionCount: 6 }], [0], 12)).toMatch(/uma vez/)
+  })
+})
+
+describe('aluno que faltou à prova do bimestre', () => {
+  // Lote 25 (Inglês 4º B): planejamento sem BNCC; antes ficava "sem habilidades".
+  const units = [
+    { rowIndex: 0, codes: [], bimester: 3 },
+    { rowIndex: 1, codes: [], bimester: 3 },
+    { rowIndex: 2, codes: [], bimester: 4 },
+    { rowIndex: 3, codes: [], bimester: 4 },
+  ]
+
+  it('distribui a prova entre os capítulos do bimestre faltado, mesmo sem BNCC', () => {
+    const { contentPlan, unplannedCodes } = buildRecoveryContentPlan(units, [missedExamSkill(4)], 12)
+    expect(contentPlan.map((item) => item.unitRowIndex)).toEqual([2, 3])
+    expect(contentPlan.reduce((sum, item) => sum + item.questionCount, 0)).toBe(12)
+    expect(unplannedCodes).toEqual([])
+    expect(validateRecoveryContentPlan(contentPlan, units.map((unit) => unit.rowIndex), 12)).toBeNull()
+  })
+
+  it('soma o bimestre faltado às habilidades fracas do outro bimestre', () => {
+    const withCodes = [{ rowIndex: 0, codes: ['EF06LP01'], bimester: 3 }, { rowIndex: 1, codes: ['EF06LP02'], bimester: 3 }, { rowIndex: 2, codes: ['EF06LP09'], bimester: 4 }]
+    const weak = [{ code: 'EF06LP01', description: null, masteryPercent: 20, itemCount: 4 }, missedExamSkill(4)]
+    const { contentPlan } = buildRecoveryContentPlan(withCodes, weak, 10)
+    expect(contentPlan.map((item) => item.unitRowIndex)).toEqual([0, 2])
+    expect(contentPlan.reduce((sum, item) => sum + item.questionCount, 0)).toBe(10)
+  })
+
+  it('capítulo sem bimestre conta como do bimestre faltado', () => {
+    const { contentPlan } = buildRecoveryContentPlan([{ rowIndex: 0, codes: [], bimester: null }], [missedExamSkill(2)], 10)
+    expect(contentPlan).toEqual([{ unitRowIndex: 0, questionCount: 10, priority: 'alta', visualAid: 'auto' }])
+  })
+
+  it('o marcador não vai como código BNCC para a geração', () => {
+    expect(focusCodesFor([{ code: 'EF06LP01', description: null, masteryPercent: 20, itemCount: 4 }, missedExamSkill(4)])).toEqual(['EF06LP01'])
   })
 })
