@@ -33,7 +33,7 @@ function SkillChips({ skills }: { skills: RecoverySkill[] }) {
 }
 
 function studentState(student: Student) {
-  if (student.status === 'sem_habilidades') return { label: 'Sem habilidade abaixo de 60% nos capítulos do período', tone: 'text-content-muted' }
+  if (student.status === 'sem_habilidades') return { label: 'Sem habilidade abaixo de 60% nos capítulos do período. Clique em “Reler habilidades” (ou marque o aluno de novo) para refazer a leitura.', tone: 'text-content-muted' }
   if (student.status === 'planejado') return { label: 'Matriz pronta · confira antes de gerar', tone: 'text-status-warning-content' }
   if (student.status === 'gerada') return { label: `Prova pronta${student.examQuestionCount ? ` · ${student.examQuestionCount} questões` : ''}`, tone: 'text-status-success-content' }
   if (student.generation === 'erro') return { label: 'Erro na geração', tone: 'text-status-danger-content' }
@@ -187,7 +187,8 @@ export default function RoundDetail({ roundId, isSuperuser }: { roundId: number;
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {student.examId && <Link href={`/gerar/${student.examId}/revisar`} className="rounded-md border border-harmonia-green px-3 py-1.5 text-sm font-medium text-harmonia-green">Revisar prova</Link>}
-            {editable && student.weakSkills.length > 0 && student.generation !== 'na_fila' && <button type="button" disabled={busy} onClick={() => { if (confirm(`Refazer a prova de ${student.studentName}? A atual será arquivada e a matriz volta para a conferência.`)) void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'POST' }, 'Matriz de volta para a conferência.') }} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-primary hover:bg-surface-subtle disabled:opacity-50">Gerar de novo</button>}
+            {editable && student.status === 'sem_habilidades' && <button type="button" disabled={busy} onClick={() => void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'POST' }, 'Habilidades relidas.')} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-primary hover:bg-surface-subtle disabled:opacity-50">Reler habilidades</button>}
+            {editable && student.status !== 'sem_habilidades' && student.weakSkills.length > 0 && student.generation !== 'na_fila' && <button type="button" disabled={busy} onClick={() => { if (confirm(`Refazer a prova de ${student.studentName}? A atual será arquivada e a matriz volta para a conferência.`)) void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'POST' }, 'Matriz de volta para a conferência.') }} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-primary hover:bg-surface-subtle disabled:opacity-50">Gerar de novo</button>}
             {editable && <button type="button" disabled={busy} onClick={() => { if (confirm(`Tirar ${student.studentName} do lote?`)) void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'DELETE' }, 'Aluno removido do lote.') }} className="rounded-md px-3 py-1.5 text-sm font-medium text-status-danger-content hover:bg-status-danger-surface disabled:opacity-50">Remover</button>}
           </div>
         </li>

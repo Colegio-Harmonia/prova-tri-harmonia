@@ -403,16 +403,27 @@ export async function generatePlanned(round: Round) {
 
 /**
  * Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual.
- * Lote antigo sem matriz por capítulo ganha a matriz automática.
+ * Lote antigo sem matriz por capítulo ganha a matriz automática. Aluno sem
+ * matriz ("sem habilidades") é diagnosticado de novo: a leitura gravada pode
+ * ser de antes de uma correção do planejamento ou das regras (ausente,
+ * diagnóstico por capítulo — lote 28, 30/11/2026).
  */
-export async function regenerateStudent(round: Round, recoveryStudentId: number) {
+export async function regenerateStudent(round: Round, recoveryStudentId: number, viewer: Viewer) {
   assertEditable(round)
   const student = await getStudent(round, recoveryStudentId)
-  if (!student.weakSkills.length) throw new RecoveryError('Este aluno não tem habilidade abaixo de 60% no período; não há prova a gerar.', 422)
-  let contentPlan = student.contentPlan
-  if (!contentPlan.length) contentPlan = buildRecoveryContentPlan((await roundCurriculum(round)).chapters, student.weakSkills, round.questionCount).contentPlan
+  let { weakSkills, insufficientSkills, contentPlan } = student
+  if (student.status === 'sem_habilidades' || !contentPlan.length) {
+    const { chapters } = await roundCurriculum(round)
+    if (student.status === 'sem_habilidades') {
+      const fresh = (await diagnoseStudents(round, viewer, chapters)).get(student.classroomStudentId) ?? { weak: [], insufficient: [] }
+      weakSkills = fresh.weak
+      insufficientSkills = fresh.insufficient
+    }
+    contentPlan = buildRecoveryContentPlan(chapters, weakSkills, round.questionCount).contentPlan
+  }
+  if (!weakSkills.length) throw new RecoveryError('Este aluno não tem habilidade nem capítulo abaixo de 60% no período, e não faltou a nenhuma prova do período; não há prova a gerar.', 422)
   await archiveExam(student.examId)
-  await db.update(recoveryStudents).set({ status: contentPlan.length ? 'planejado' : 'sem_habilidades', contentPlan, examId: null, jobId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
+  await db.update(recoveryStudents).set({ status: contentPlan.length ? 'planejado' : 'sem_habilidades', weakSkills, insufficientSkills, contentPlan, examId: null, jobId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
 }
 
 export async function removeStudent(round: Round, recoveryStudentId: number) {
