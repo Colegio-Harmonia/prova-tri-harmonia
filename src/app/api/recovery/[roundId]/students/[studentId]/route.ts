@@ -5,14 +5,15 @@ import { parseId, recoveryErrorResponse, recoveryViewer } from '@/lib/recovery/r
 
 type Params = { params: Promise<{ roundId: string; studentId: string }> }
 
-// Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual.
+// Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual;
+// aluno "sem habilidades" é diagnosticado de novo.
 export async function POST(_req: Request, { params }: Params) {
   const access = await recoveryViewer()
   if ('error' in access) return access.error
   try {
     const { roundId, studentId } = await params
     const round = await getRound(parseId(roundId), access.viewer)
-    await regenerateStudent(round, parseId(studentId))
+    await regenerateStudent(round, parseId(studentId), access.viewer)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return recoveryErrorResponse(error, 'regenerar prova')

@@ -12,18 +12,20 @@
 // envia o lote → coordenação/direção aprova (gera os Docs) → fila de
 // impressão por sala.
 
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { curriculumPlans, curriculumPlanVersions, generatedExams, generationJobs, recoveryRounds, recoveryStudents, type RecoveryContentPlanItem, type RecoveryRoundStatus, type RecoverySkill } from '@/db/schema'
+import { curriculumPlans, curriculumPlanVersions, examCorrections, generatedExams, generationJobs, recoveryRounds, recoveryStudents, type RecoveryContentPlanItem, type RecoveryRoundStatus, type RecoverySkill } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { calculateStudentMastery } from '@/lib/curriculum/studentMastery'
 import { canonicalSubject, evidenceConditions, loadEvidence } from '@/lib/curriculum/masteryData'
+import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
+import type { CorrectionAnswer } from '@/types/correction'
 import { PLAN_VERSION_STATUS_FOR_GENERATION } from '@/lib/curriculum/planCurriculum'
 import { getCurriculumForExam } from '@/lib/sheets/curriculumService'
 import { gerarProvaJobPayloadSchema } from '@/lib/queue/types'
 import { generateExamDocs } from '@/lib/docs/generateExamDocs'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
-import { buildRecoveryContentPlan, evidenceForPeriod, periodBimesters, periodLabel, RECOVERY_RULES, selectRecoverySkills, validateRecoveryContentPlan, type RecoveryUnit } from './recoveryPlan'
+import { buildRecoveryContentPlan, evidenceForPeriod, focusCodesFor, missedExamSkill, periodBimesters, selectWeakChapters, type ChapterEvidence, periodLabel, RECOVERY_RULES, selectRecoverySkills, validateRecoveryContentPlan, type RecoveryUnit } from './recoveryPlan'
 
 export class RecoveryError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
@@ -160,20 +162,123 @@ export async function roundCurriculum(round: Round) {
 // Diagnóstico: habilidades fracas por aluno
 // ---------------------------------------------------------------------------
 
-/** Habilidades fracas e insuficientes de cada aluno, lidas das correções revisadas que o usuário pode ver. */
-export async function diagnoseStudents(round: Round, viewer: Viewer) {
+/**
+ * Bimestres do período em que o aluno faltou à prova da disciplina e não tem
+ * nenhuma outra correção revisada com presença. Mesmo escopo de acesso das
+ * evidências: professor só enxerga as provas atribuídas a ele.
+ */
+async function missedBimestersByStudent(round: Round, viewer: Viewer, presentBimesters: Map<string, Set<number>>) {
+  const bimesters = periodBimesters(round)
+  const rows = await db.select({ classroomStudentId: examCorrections.classroomStudentId, subject: generatedExams.subject, bimester: generatedExams.bimester })
+    .from(examCorrections)
+    .innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id))
+    .where(and(
+      eq(examCorrections.attendanceStatus, 'ausente'),
+      isNotNull(examCorrections.classroomStudentId),
+      eq(generatedExams.examKind, 'prova'),
+      isNull(generatedExams.archivedAt),
+      eq(generatedExams.academicYear, round.academicYear),
+      eq(generatedExams.segment, round.segment),
+      eq(generatedExams.gradeYear, round.gradeYear),
+      isNotNull(generatedExams.bimester),
+      ...(bimesters ? [inArray(generatedExams.bimester, bimesters)] : []),
+      ...(!isStaffSuperuser(viewer.role) ? [eq(generatedExams.assignedTo, viewer.id)] : []),
+    ))
+  const subject = canonicalSubject(round.subject)
+  const missed = new Map<string, Set<number>>()
+  for (const row of rows) {
+    if (canonicalSubject(row.subject) !== subject || !row.classroomStudentId || row.bimester == null) continue
+    if (presentBimesters.get(row.classroomStudentId)?.has(row.bimester)) continue
+    missed.set(row.classroomStudentId, (missed.get(row.classroomStudentId) ?? new Set()).add(row.bimester))
+  }
+  return missed
+}
+
+/**
+ * Evidência por capítulo (recoveryPlan.ts, regra 5): questões revisadas do
+ * período cujo código BNCC não está planejado em nenhum capítulo do período
+ * (ou que não têm código, como Inglês dos anos iniciais) contam para o
+ * capítulo de onde saíram.
+ */
+async function chapterEvidenceByStudent(round: Round, viewer: Viewer, plannedCodes: Set<string>) {
+  const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
+  const bimesters = periodBimesters(round)
+  const rows = await db.select({
+    subject: generatedExams.subject,
+    bimester: generatedExams.bimester,
+    generationPayload: generatedExams.generationPayload,
+    answers: examCorrections.answers,
+    classroomStudentId: examCorrections.classroomStudentId,
+  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params), isNull(generatedExams.archivedAt)))
+  const subject = canonicalSubject(round.subject)
+  const byStudent = new Map<string, ChapterEvidence[]>()
+  for (const row of rows) {
+    if (!row.classroomStudentId || row.bimester == null || canonicalSubject(row.subject) !== subject) continue
+    if (bimesters && !bimesters.includes(row.bimester)) continue
+    const questions = new Map(((row.generationPayload as ExamGenerationResult).questions ?? []).map((question) => [question.number, question]))
+    const answers = Array.isArray(row.answers) ? row.answers as CorrectionAnswer[] : []
+    for (const answer of answers) {
+      const question = questions.get(answer.questionNumber)
+      const title = question?.curriculumSnapshot?.unitTitle?.trim()
+      if (!question || !title) continue
+      if ((question.bnccCodes ?? []).some((code) => plannedCodes.has(code.trim().toUpperCase()))) continue
+      const graded = answer.type === 'objetiva' ? answer.isCorrect !== null : answer.finalGrade !== null
+      if (!graded) continue
+      const possiblePoints = questionMaxGrade({ weight: answer.weight ?? question.weight })
+      const earnedPoints = answer.type === 'objetiva' ? (answer.isCorrect ? possiblePoints : 0) : Math.min(Math.max(answer.finalGrade ?? 0, 0), possiblePoints)
+      const list = byStudent.get(row.classroomStudentId) ?? []
+      list.push({ title, bimester: row.bimester, earnedPoints, possiblePoints, questions: 1 })
+      byStudent.set(row.classroomStudentId, list)
+    }
+  }
+  return byStudent
+}
+
+/**
+ * Habilidades fracas e insuficientes de cada aluno, lidas das correções
+ * revisadas que o usuário pode ver. Quem faltou à prova de um bimestre do
+ * período ganha o marcador `missedBimester` (recoveryPlan.ts, regra 4) e
+ * questão sem BNCC planejada vira diagnóstico por capítulo (regra 5).
+ * `chapters` evita reler o planejamento quando quem chama já leu; sem
+ * planejamento aprovado, fica só a leitura por BNCC (como antes).
+ */
+export async function diagnoseStudents(round: Round, viewer: Viewer, chapters?: RecoveryChapter[]) {
+  const units = chapters ?? await roundCurriculum(round).then((curriculum) => curriculum.chapters).catch(() => [] as RecoveryChapter[])
+  const plannedCodes = new Set(units.flatMap((unit) => unit.codes.map((code) => code.toUpperCase())))
   const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
   const { evidence } = await loadEvidence(evidenceConditions(viewer, params))
   const subject = canonicalSubject(round.subject)
-  const scoped = evidenceForPeriod(evidence.filter((item) => canonicalSubject(item.subject) === subject), round)
-  const byStudent = new Map<string, typeof scoped>()
-  for (const item of scoped) {
-    if (!item.studentKey.startsWith('classroom:')) continue
+  const ofSubject = evidence.filter((item) => canonicalSubject(item.subject) === subject && item.studentKey.startsWith('classroom:'))
+  const presentBimesters = new Map<string, Set<number>>()
+  for (const item of ofSubject) {
+    const id = item.studentKey.slice('classroom:'.length)
+    presentBimesters.set(id, (presentBimesters.get(id) ?? new Set()).add(item.bimester))
+  }
+  // Com planejamento lido, código fora do planejamento vai para o diagnóstico por capítulo.
+  const bnccEvidence = units.length ? ofSubject.filter((item) => plannedCodes.has(item.code.toUpperCase())) : ofSubject
+  const byStudent = new Map<string, typeof ofSubject>()
+  for (const item of evidenceForPeriod(bnccEvidence, round)) {
     const id = item.studentKey.slice('classroom:'.length)
     byStudent.set(id, [...(byStudent.get(id) ?? []), item])
   }
   const result = new Map<string, { weak: RecoverySkill[]; insufficient: RecoverySkill[] }>()
+  const entry = (studentId: string) => result.get(studentId) ?? { weak: [], insufficient: [] }
   for (const [studentId, items] of byStudent) result.set(studentId, selectRecoverySkills(calculateStudentMastery([], items)))
+  if (units.length) {
+    for (const [studentId, items] of await chapterEvidenceByStudent(round, viewer, plannedCodes)) {
+      const weakChapters = selectWeakChapters(units, items)
+      if (!weakChapters.length) continue
+      const current = entry(studentId)
+      // Capítulo de amostra pequena só entra se o aluno não tem outra leitura fraca, como na BNCC.
+      const solid = weakChapters.filter((chapter) => !chapter.smallSample)
+      const hasOther = current.weak.some((skill) => !skill.smallSample)
+      result.set(studentId, { ...current, weak: [...current.weak, ...(solid.length || hasOther ? solid : weakChapters)] })
+    }
+  }
+  for (const [studentId, bimesters] of await missedBimestersByStudent(round, viewer, presentBimesters)) {
+    const current = entry(studentId)
+    result.set(studentId, { ...current, weak: [...current.weak, ...[...bimesters].sort((a, b) => a - b).map(missedExamSkill)] })
+  }
   return result
 }
 
@@ -218,7 +323,8 @@ async function archiveExam(examId: number | null) {
 export async function flagStudents(round: Round, students: RosterStudent[], viewer: Viewer) {
   assertEditable(round)
   if (!students.length) throw new RecoveryError('Selecione pelo menos um aluno.')
-  const [diagnosis, { chapters }] = await Promise.all([diagnoseStudents(round, viewer), roundCurriculum(round)])
+  const { chapters } = await roundCurriculum(round)
+  const diagnosis = await diagnoseStudents(round, viewer, chapters)
   const existing = await db.select().from(recoveryStudents).where(eq(recoveryStudents.roundId, round.id))
   const outcome = { planned: 0, withoutSkills: 0, alreadyFlagged: 0 }
 
@@ -277,13 +383,19 @@ export async function updateStudentPlan(round: Round, recoveryStudentId: number,
   await db.update(recoveryStudents).set({ contentPlan: contentPlan.filter((item) => item.questionCount > 0), updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
 }
 
-/** Envia para a fila todos os alunos com matriz conferida ('planejado'). */
-export async function generatePlanned(round: Round, viewer: Viewer) {
+/**
+ * Envia para a fila todos os alunos com matriz conferida ('planejado').
+ * O job sai em nome do professor dono do lote, não de quem clicou: o worker
+ * usa job.requestedBy como createdBy/assignedTo da prova, e com a direção
+ * clicando o professor recebia 403 na revisão (lote 7, provas 853-856,
+ * 26/11/2026).
+ */
+export async function generatePlanned(round: Round) {
   assertEditable(round)
   const planned = (await activeStudents(round.id)).filter((student) => student.status === 'planejado')
   if (!planned.length) throw new RecoveryError('Nenhum aluno com matriz pronta para gerar.', 409)
   for (const student of planned) {
-    const jobId = await enqueueStudentExam(round, student.id, student.contentPlan, student.weakSkills.map((skill) => skill.code), viewer.id)
+    const jobId = await enqueueStudentExam(round, student.id, student.contentPlan, focusCodesFor(student.weakSkills), round.createdBy)
     await db.update(recoveryStudents).set({ status: 'gerando', jobId, examId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
   }
   return { queued: planned.length }
@@ -291,16 +403,27 @@ export async function generatePlanned(round: Round, viewer: Viewer) {
 
 /**
  * Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual.
- * Lote antigo sem matriz por capítulo ganha a matriz automática.
+ * Lote antigo sem matriz por capítulo ganha a matriz automática. Aluno sem
+ * matriz ("sem habilidades") é diagnosticado de novo: a leitura gravada pode
+ * ser de antes de uma correção do planejamento ou das regras (ausente,
+ * diagnóstico por capítulo — lote 28, 30/11/2026).
  */
-export async function regenerateStudent(round: Round, recoveryStudentId: number) {
+export async function regenerateStudent(round: Round, recoveryStudentId: number, viewer: Viewer) {
   assertEditable(round)
   const student = await getStudent(round, recoveryStudentId)
-  if (!student.weakSkills.length) throw new RecoveryError('Este aluno não tem habilidade abaixo de 60% no período; não há prova a gerar.', 422)
-  let contentPlan = student.contentPlan
-  if (!contentPlan.length) contentPlan = buildRecoveryContentPlan((await roundCurriculum(round)).chapters, student.weakSkills, round.questionCount).contentPlan
+  let { weakSkills, insufficientSkills, contentPlan } = student
+  if (student.status === 'sem_habilidades' || !contentPlan.length) {
+    const { chapters } = await roundCurriculum(round)
+    if (student.status === 'sem_habilidades') {
+      const fresh = (await diagnoseStudents(round, viewer, chapters)).get(student.classroomStudentId) ?? { weak: [], insufficient: [] }
+      weakSkills = fresh.weak
+      insufficientSkills = fresh.insufficient
+    }
+    contentPlan = buildRecoveryContentPlan(chapters, weakSkills, round.questionCount).contentPlan
+  }
+  if (!weakSkills.length) throw new RecoveryError('Este aluno não tem habilidade nem capítulo abaixo de 60% no período, e não faltou a nenhuma prova do período; não há prova a gerar.', 422)
   await archiveExam(student.examId)
-  await db.update(recoveryStudents).set({ status: contentPlan.length ? 'planejado' : 'sem_habilidades', contentPlan, examId: null, jobId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
+  await db.update(recoveryStudents).set({ status: contentPlan.length ? 'planejado' : 'sem_habilidades', weakSkills, insufficientSkills, contentPlan, examId: null, jobId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
 }
 
 export async function removeStudent(round: Round, recoveryStudentId: number) {

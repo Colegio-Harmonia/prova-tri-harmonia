@@ -25,7 +25,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roundId
     let roster = null
     let rosterError: string | null = null
     try {
-      const [students, diagnosis] = await Promise.all([classroomRoster(access.session, round.classroomCourseId), diagnoseStudents(round, access.viewer)])
+      const [students, diagnosis] = await Promise.all([classroomRoster(access.session, round.classroomCourseId), diagnoseStudents(round, access.viewer, chapters ?? [])])
       roster = students.map((student) => {
         const skills = diagnosis.get(student.classroomStudentId) ?? { weak: [], insufficient: [] }
         return { classroomStudentId: student.classroomStudentId, name: student.name, email: student.email, weakSkills: skills.weak, insufficientSkills: skills.insufficient }

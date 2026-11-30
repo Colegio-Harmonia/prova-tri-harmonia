@@ -22,11 +22,18 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 function SkillChips({ skills }: { skills: RecoverySkill[] }) {
   if (!skills.length) return <span className="text-xs text-content-muted">Nenhuma habilidade abaixo de 60%</span>
-  return <div className="flex flex-wrap gap-1.5">{skills.map((skill) => <span key={skill.code} title={skill.description ?? undefined} className="rounded bg-status-warning-surface px-2 py-0.5 text-xs font-medium text-status-warning-content">{skill.code} · {skill.masteryPercent?.toFixed(0) ?? '—'}%</span>)}</div>
+  return <><div className="flex flex-wrap gap-1.5">{skills.map((skill) => skill.missedBimester
+    ? <span key={skill.code} title={skill.description ?? undefined} className="rounded bg-status-danger-surface px-2 py-0.5 text-xs font-medium text-status-danger-content">Faltou à prova do {skill.missedBimester}º bim.</span>
+    : skill.chapterRowIndex !== undefined
+      ? <span key={skill.code} title={skill.smallSample ? `Amostra pequena: ${skill.itemCount} questão(ões) do capítulo` : `${skill.itemCount} questões do capítulo`} className="rounded bg-status-warning-surface px-2 py-0.5 text-xs font-medium text-status-warning-content">Cap. {skill.description ?? '—'} · {skill.masteryPercent?.toFixed(0) ?? '—'}%{skill.smallSample && <span className="font-normal"> · {skill.itemCount}q*</span>}</span>
+    : <span key={skill.code} title={[skill.description, skill.smallSample ? `Amostra pequena: ${skill.itemCount} questão(ões) avaliada(s)` : null].filter(Boolean).join(' · ') || undefined} className="rounded bg-status-warning-surface px-2 py-0.5 text-xs font-medium text-status-warning-content">{skill.code} · {skill.masteryPercent?.toFixed(0) ?? '—'}%{skill.smallSample && <span className="font-normal"> · {skill.itemCount}q*</span>}</span>)}</div>
+    {skills.some((skill) => skill.smallSample) && <p className="mt-1 text-xs text-content-muted">* Amostra pequena (menos de 3 questões avaliadas). Entrou porque o aluno não tem habilidade fraca com amostra suficiente; confira a matriz.</p>}
+    {skills.some((skill) => skill.chapterRowIndex !== undefined) && <p className="mt-1 text-xs text-content-muted">“Cap.”: leitura pelo conteúdo do capítulo, porque as questões não têm habilidade BNCC no planejamento do período.</p>}
+    {skills.some((skill) => skill.missedBimester) && <p className="mt-1 text-xs text-content-muted">Sem correção do bimestre em que faltou: todos os capítulos planejados desse bimestre entram na prova.</p>}</>
 }
 
 function studentState(student: Student) {
-  if (student.status === 'sem_habilidades') return { label: 'Sem habilidade abaixo de 60% nos capítulos do período', tone: 'text-content-muted' }
+  if (student.status === 'sem_habilidades') return { label: 'Sem habilidade abaixo de 60% nos capítulos do período. Clique em “Reler habilidades” (ou marque o aluno de novo) para refazer a leitura.', tone: 'text-content-muted' }
   if (student.status === 'planejado') return { label: 'Matriz pronta · confira antes de gerar', tone: 'text-status-warning-content' }
   if (student.status === 'gerada') return { label: `Prova pronta${student.examQuestionCount ? ` · ${student.examQuestionCount} questões` : ''}`, tone: 'text-status-success-content' }
   if (student.generation === 'erro') return { label: 'Erro na geração', tone: 'text-status-danger-content' }
@@ -115,7 +122,7 @@ export default function RoundDetail({ roundId, isSuperuser }: { roundId: number;
     {editable && <section className="rounded-xl border border-border bg-surface">
       <div className="border-b border-border px-5 py-4">
         <h2 className="font-semibold text-content-primary">1. Marque quem ficou de recuperação</h2>
-        <p className="mt-1 text-sm text-content-secondary">Ao lado de cada aluno, as habilidades abaixo de 60% em {periodLabel(round.bimester, round.semester).toLowerCase()}, lidas das correções revisadas. Habilidade com menos de 3 questões avaliadas não entra na prova e aparece como “amostra pequena”.</p>
+        <p className="mt-1 text-sm text-content-secondary">Ao lado de cada aluno, as habilidades abaixo de 60% em {periodLabel(round.bimester, round.semester).toLowerCase()}, lidas das correções revisadas. Habilidade com menos de 3 questões avaliadas aparece como “amostra pequena” e só entra na prova (marcada com *) quando o aluno não tem nenhuma habilidade fraca com amostra suficiente. Quem faltou à prova de um bimestre do período entra com todo o conteúdo planejado daquele bimestre. Questão sem habilidade BNCC no planejamento (ex.: Inglês dos anos iniciais) é lida pelo capítulo de onde saiu.</p>
       </div>
       {rosterError && <div className="px-5 py-4 text-sm text-status-warning-content"><p>{rosterError}</p><button type="button" onClick={() => signIn('google', { callbackUrl: `/recuperacao/${roundId}` })} className="mt-2 rounded-md bg-action-primary px-3 py-2 font-medium text-action-primary-foreground hover:bg-action-primary-hover">Entrar com Google</button></div>}
       {roster && <>
@@ -180,7 +187,8 @@ export default function RoundDetail({ roundId, isSuperuser }: { roundId: number;
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {student.examId && <Link href={`/gerar/${student.examId}/revisar`} className="rounded-md border border-harmonia-green px-3 py-1.5 text-sm font-medium text-harmonia-green">Revisar prova</Link>}
-            {editable && student.weakSkills.length > 0 && student.generation !== 'na_fila' && <button type="button" disabled={busy} onClick={() => { if (confirm(`Refazer a prova de ${student.studentName}? A atual será arquivada e a matriz volta para a conferência.`)) void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'POST' }, 'Matriz de volta para a conferência.') }} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-primary hover:bg-surface-subtle disabled:opacity-50">Gerar de novo</button>}
+            {editable && student.status === 'sem_habilidades' && <button type="button" disabled={busy} onClick={() => void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'POST' }, 'Habilidades relidas.')} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-primary hover:bg-surface-subtle disabled:opacity-50">Reler habilidades</button>}
+            {editable && student.status !== 'sem_habilidades' && student.weakSkills.length > 0 && student.generation !== 'na_fila' && <button type="button" disabled={busy} onClick={() => { if (confirm(`Refazer a prova de ${student.studentName}? A atual será arquivada e a matriz volta para a conferência.`)) void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'POST' }, 'Matriz de volta para a conferência.') }} className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-primary hover:bg-surface-subtle disabled:opacity-50">Gerar de novo</button>}
             {editable && <button type="button" disabled={busy} onClick={() => { if (confirm(`Tirar ${student.studentName} do lote?`)) void call(`/api/recovery/${roundId}/students/${student.id}`, { method: 'DELETE' }, 'Aluno removido do lote.') }} className="rounded-md px-3 py-1.5 text-sm font-medium text-status-danger-content hover:bg-status-danger-surface disabled:opacity-50">Remover</button>}
           </div>
         </li>
