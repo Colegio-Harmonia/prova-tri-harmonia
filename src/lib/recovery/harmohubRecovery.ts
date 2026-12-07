@@ -38,6 +38,7 @@ export type StudentForHarmohub = {
 
 export type CorrectionForHarmohub = {
   examId: number
+  classroomStudentId: string | null
   status: 'pendente' | 'revisado'
   attendanceStatus: 'presente' | 'ausente'
   scoreResult: unknown
@@ -102,15 +103,21 @@ export function assembleHarmohubNotas(input: {
   students: StudentForHarmohub[]
   corrections: CorrectionForHarmohub[]
 }): { notas: HarmohubRecoveryNota[]; resumo: LoteResumo[] } {
-  // Uma correção elegível por prova: a mais recente revisada + presente + com nota válida.
-  const eligibleByExam = new Map<number, CorrectionForHarmohub>()
+  // Uma correção elegível por prova E aluno: a mais recente revisada + presente
+  // + com nota válida. A chave inclui o classroomStudentId porque uma mesma
+  // prova pode ter correção de vários alunos (a importação traz a turma inteira)
+  // e, chaveando só pelo examId, todos receberiam a nota do aluno mais recente.
+  const eligibleByExamAndStudent = new Map<string, CorrectionForHarmohub>()
+  const correctionKey = (examId: number, classroomStudentId: string | null) =>
+    `${examId}:${classroomStudentId ?? ''}`
   for (const correction of input.corrections) {
     if (correction.status !== 'revisado' || correction.attendanceStatus !== 'presente') continue
     if (scoreToDecimal(correction.scoreResult) == null) continue
-    const previous = eligibleByExam.get(correction.examId)
+    const key = correctionKey(correction.examId, correction.classroomStudentId)
+    const previous = eligibleByExamAndStudent.get(key)
     const currentTime = correction.updatedAt?.getTime() ?? 0
     const previousTime = previous?.updatedAt?.getTime() ?? 0
-    if (!previous || currentTime >= previousTime) eligibleByExam.set(correction.examId, correction)
+    if (!previous || currentTime >= previousTime) eligibleByExamAndStudent.set(key, correction)
   }
 
   const studentsByRound = new Map<number, StudentForHarmohub[]>()
@@ -131,7 +138,7 @@ export function assembleHarmohubNotas(input: {
     for (const student of students) {
       if (student.examId == null) continue
       total++
-      const correction = eligibleByExam.get(student.examId)
+      const correction = eligibleByExamAndStudent.get(correctionKey(student.examId, student.classroomStudentId))
       if (!correction) continue
       const nota = scoreToDecimal(correction.scoreResult)
       if (nota == null) continue
