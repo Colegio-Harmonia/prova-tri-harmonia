@@ -64,6 +64,18 @@ describe('inferBloomLevels — atitudinal, fallback e vazio', () => {
     expect(inferBloomLevels('Apreciar poemas e outros textos versificados')).toMatchObject({ level: null, via: 'atitudinal' })
   })
 
+  it('"demonstrar interesse" abre a frase como atitudinal, não como "demonstrar" (Aplicar)', () => {
+    expect(inferBloomLevels('Demonstrar interesse pela leitura de textos literários')).toMatchObject({
+      level: null,
+      levels: [],
+      verbs: ['demonstrar interesse'],
+      via: 'atitudinal',
+    })
+    expect(inferBloomLevels('(EF15LP01) Demonstrar interesse e respeito por diferentes culturas')).toMatchObject({ level: null, via: 'atitudinal' })
+    // "demonstrar" sozinho continua Aplicar
+    expect(inferBloomLevels('Demonstrar o teorema de Pitágoras')).toMatchObject({ level: 'aplicar', via: 'lider' })
+  })
+
   it('verbo líder desconhecido cai pro 1º verbo conhecido e marca fallback', () => {
     expect(inferBloomLevels('Opinar e defender ponto de vista sobre tema polêmico')).toMatchObject({ level: 'avaliar', via: 'lider' })
     expect(inferBloomLevels('Zzzzar o texto para comparar versões')).toMatchObject({ level: 'analisar', via: 'fallback' })

@@ -114,7 +114,11 @@ for (const level of BLOOM_LEVEL_ORDER) for (const verb of BLOOM_VERB_TABLE[level
 // Frases fixas primeiro, da mais longa pra mais curta ("planejar e utilizar estratégias" ganha de "planejar").
 const PHRASES = [...LEVEL_BY_VERB.keys()].filter((verb) => verb.includes(' ')).sort((a, b) => b.length - a.length)
 const SINGLE_VERBS = new Set([...LEVEL_BY_VERB.keys()].filter((verb) => !verb.includes(' ')))
-const ATTITUDINAL_LEADS = new Set(ATTITUDINAL_LEAD_VERBS.map(strip))
+const ATTITUDINAL_LEAD_FORMS = ATTITUDINAL_LEAD_VERBS.map(strip)
+const ATTITUDINAL_LEADS = new Set(ATTITUDINAL_LEAD_FORMS.filter((verb) => !verb.includes(' ')))
+// Frases atitudinais ("demonstrar interesse") precisam ser checadas ANTES do verbo
+// simples: sem isso "demonstrar" (Aplicar) abria a frase e ganhava um nível cognitivo.
+const ATTITUDINAL_LEAD_PHRASES = ATTITUDINAL_LEAD_FORMS.filter((verb) => verb.includes(' ')).sort((a, b) => b.length - a.length)
 
 function tokenize(text: string): string[] {
   return strip(text)
@@ -140,6 +144,10 @@ export function inferBloomLevels(sentence: string): BloomInference {
   const tokens = tokenize(sentence)
   if (!tokens.length) return { level: null, levels: [], verbs: [], via: 'nenhum' }
   const text = tokens.join(' ')
+
+  for (const phrase of ATTITUDINAL_LEAD_PHRASES) {
+    if (text === phrase || text.startsWith(`${phrase} `)) return { level: null, levels: [], verbs: [phrase], via: 'atitudinal' }
+  }
 
   for (const phrase of PHRASES) {
     if (text === phrase || text.startsWith(`${phrase} `)) {
