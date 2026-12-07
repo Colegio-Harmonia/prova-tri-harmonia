@@ -101,6 +101,9 @@ número ímpar de páginas), para impressão frente e verso.
   `recoveryService.ts`; PDF da sala: `roomPdf.ts`.
 - API: `/api/recovery` (+ `/[roundId]`, `/students`, `/students/[studentId]`,
   `/actions`, `/pdf`).
+- Consulta somente leitura por chave de integração (secretaria/Harmohub):
+  `/api/integrations/recovery/rounds` — ver
+  `docs/RECUPERACAO_CONSULTA_INTEGRACAO.md`.
 - Telas: `/recuperacao`, `/recuperacao/[roundId]`, cartão na página da turma
   (`RecoveryLauncher.tsx`).
 - Provas `recuperacao` não aceitam ações individuais de status nem
