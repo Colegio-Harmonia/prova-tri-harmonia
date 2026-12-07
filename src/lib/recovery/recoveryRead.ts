@@ -73,6 +73,7 @@ export async function readRecoveryRounds(anoLetivo: number) {
     ? await db
         .select({
           examId: examCorrections.examId,
+          classroomStudentId: examCorrections.classroomStudentId,
           status: examCorrections.status,
           attendanceStatus: examCorrections.attendanceStatus,
           scoreResult: examCorrections.scoreResult,
@@ -143,6 +144,7 @@ export async function readRecoveryRoundExams(roundId: number) {
     ? await db
         .select({
           examId: examCorrections.examId,
+          classroomStudentId: examCorrections.classroomStudentId,
           status: examCorrections.status,
           attendanceStatus: examCorrections.attendanceStatus,
           scoreResult: examCorrections.scoreResult,
@@ -152,17 +154,23 @@ export async function readRecoveryRoundExams(roundId: number) {
         .where(inArray(examCorrections.examId, examIds))
     : []
 
-  // Correção mais recente por prova (mesma chave usada na emissão).
-  const latestByExam = new Map<number, CorrectionForHarmohub>()
+  // Correção mais recente por prova E aluno (mesma chave composta usada na emissão).
+  const correctionKey = (examId: number, classroomStudentId: string | null) =>
+    `${examId}:${classroomStudentId ?? ''}`
+  const latestByExamAndStudent = new Map<string, CorrectionForHarmohub>()
   for (const correction of corrections) {
-    const previous = latestByExam.get(correction.examId)
+    const key = correctionKey(correction.examId, correction.classroomStudentId)
+    const previous = latestByExamAndStudent.get(key)
     const currentTime = correction.updatedAt?.getTime() ?? 0
     const previousTime = previous?.updatedAt?.getTime() ?? 0
-    if (!previous || currentTime >= previousTime) latestByExam.set(correction.examId, correction)
+    if (!previous || currentTime >= previousTime) latestByExamAndStudent.set(key, correction)
   }
 
   const alunos: RecoveryReadExam[] = students.map((student) => {
-    const correction = student.examId != null ? latestByExam.get(student.examId) : undefined
+    const correction =
+      student.examId != null
+        ? latestByExamAndStudent.get(correctionKey(student.examId, student.classroomStudentId))
+        : undefined
     return {
       aluno: student.studentName,
       alunoGoogleId: student.classroomStudentId ?? '',
