@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
       ? await db
           .select({
             examId: examCorrections.examId,
+            classroomStudentId: examCorrections.classroomStudentId,
             status: examCorrections.status,
             attendanceStatus: examCorrections.attendanceStatus,
             scoreResult: examCorrections.scoreResult,

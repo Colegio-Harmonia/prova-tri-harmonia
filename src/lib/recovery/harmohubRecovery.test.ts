@@ -29,6 +29,7 @@ const student = (roundId: number, examId: number, over: Partial<StudentForHarmoh
 
 const revisado = (examId: number, decimal: number, over: Partial<CorrectionForHarmohub> = {}): CorrectionForHarmohub => ({
   examId,
+  classroomStudentId: `student-${examId}`,
   status: 'revisado',
   attendanceStatus: 'presente',
   scoreResult: { method: 'percentual', decimal, percent: decimal * 10 },
@@ -94,7 +95,7 @@ describe('assembleHarmohubNotas', () => {
     const students = [student(1, 101), student(1, 102), student(1, 103)]
     const corrections: CorrectionForHarmohub[] = [
       revisado(101, 7),
-      { examId: 102, status: 'pendente', attendanceStatus: 'presente', scoreResult: null, updatedAt: null },
+      { examId: 102, classroomStudentId: 'student-102', status: 'pendente', attendanceStatus: 'presente', scoreResult: null, updatedAt: null },
       revisado(103, 8, { attendanceStatus: 'ausente' }),
     ]
 
@@ -124,6 +125,25 @@ describe('assembleHarmohubNotas', () => {
 
     expect(notas).toHaveLength(0)
     expect(resumo[0]).toMatchObject({ total: 0, enviados: 0, pendentes: 0 })
+  })
+
+  it('mesma prova, dois alunos: cada um recebe a própria nota (casa por prova E aluno)', () => {
+    const rounds = [round(1, { bimester: 4 })]
+    const students = [
+      student(1, 101, { classroomStudentId: 's-aluno-a', studentName: 'Aluno A' }),
+      student(1, 101, { classroomStudentId: 's-aluno-b', studentName: 'Aluno B' }),
+    ]
+    const corrections = [
+      revisado(101, 4, { classroomStudentId: 's-aluno-a' }),
+      revisado(101, 8, { classroomStudentId: 's-aluno-b' }),
+    ]
+
+    const { notas, resumo } = assembleHarmohubNotas({ rounds, students, corrections })
+
+    expect(notas).toHaveLength(2)
+    const notaPorNome = Object.fromEntries(notas.map((n) => [n.alunoNome, n.nota]))
+    expect(notaPorNome).toEqual({ 'Aluno A': 4, 'Aluno B': 8 })
+    expect(resumo[0]).toMatchObject({ loteId: 1, total: 2, enviados: 2, pendentes: 0 })
   })
 })
 
