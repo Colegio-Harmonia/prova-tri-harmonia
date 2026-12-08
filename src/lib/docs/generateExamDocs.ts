@@ -22,6 +22,7 @@ export type GenerateExamDocsParams = {
   nameSuffix?: string
   // Rótulo de período da recuperação ("1º semestre", "Ano todo"); só no cabeçalho.
   periodLabel?: string
+  recoveryAee?: boolean
 }
 
 export type GenerateExamDocsResult = {
@@ -69,22 +70,30 @@ export async function generateExamDocs(exam: ExamGenerationResult, params: Gener
     ? `${params.subject} - ${params.gradeYear}º ano${enemSkills.length ? ` - ${enemSkills.join(', ')}` : ''}`
     : `${params.subject} - ${params.gradeYear}º ano${params.bimester ? ` - Bimestre ${params.bimester}` : ''}${params.nameSuffix ? ` - ${params.nameSuffix}` : ''}`
 
-  const [prova, gabarito, mapa] = await Promise.all([
+  const copies = await Promise.allSettled([
     copyTemplate(drive, provaTemplateId, `${isReforco ? 'Atividade de Reforço' : isActivity ? 'Atividade' : isRecovery ? 'Prova de recuperação' : 'Prova'} - ${namePrefix}`, folderId),
     copyTemplate(drive, gabaritoTemplateId, `${isReforco ? 'Gabarito comentado' : isActivity ? 'Gabarito da atividade' : isRecovery ? 'Gabarito da recuperação' : 'Gabarito'} - ${namePrefix}`, folderId),
     copyTemplate(drive, mapaTemplateId, `${isReforco || isActivity ? 'Mapa da atividade' : isRecovery ? 'Mapa da recuperação' : 'Mapa da prova'} - ${namePrefix}`, folderId),
   ])
 
-  const meta = buildAssessmentMeta({ ...params, enemSkills })
+  try {
+    const [prova, gabarito, mapa] = copies.map(copy => {
+      if (copy.status === 'rejected') throw copy.reason
+      return copy.value
+    }) as [GenerateExamDocsResult['prova'], GenerateExamDocsResult['gabarito'], GenerateExamDocsResult['mapa']]
+    const meta = buildAssessmentMeta({ ...params, enemSkills })
 
-  await applyA4PageSize(docs, prova.docId)
-  await applyProvaContent(docs, prova.docId, exam, meta)
+    await applyA4PageSize(docs, prova.docId)
+    await applyProvaContent(docs, prova.docId, exam, meta)
+    await applyA4PageSize(docs, gabarito.docId)
+    await applyGabaritoContent(docs, gabarito.docId, exam, meta)
+    await applyA4PageSize(docs, mapa.docId)
+    await applyMapaContent(docs, mapa.docId, exam, meta)
 
-  await applyA4PageSize(docs, gabarito.docId)
-  await applyGabaritoContent(docs, gabarito.docId, exam, meta)
-
-  await applyA4PageSize(docs, mapa.docId)
-  await applyMapaContent(docs, mapa.docId, exam, meta)
-
-  return { driveFolderId: folderId, prova, gabarito, mapa }
+    return { driveFolderId: folderId, prova, gabarito, mapa }
+  } catch (error) {
+    if (isRecovery) await Promise.allSettled(copies.flatMap(copy => copy.status === 'fulfilled'
+      ? [drive.files.update({ fileId: copy.value.docId, supportsAllDrives: true, requestBody: { trashed: true } }, { timeout: 10_000 })] : []))
+    throw error
+  }
 }

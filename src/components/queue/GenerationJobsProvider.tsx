@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 
 // Observador global da fila de geração (Subtarefa 1b): um único poller por
 // aba do navegador, montado no layout de (app). Fornece a contagem de jobs
-// ativos pro badge do menu e dispara toasts quando um job termina
+// ativos pro badge do menu e dispara avisos de atividades e reforços ENEM
 // (transição pendente/gerando → concluido/erro detectada entre polls).
 // Ritmo adaptativo: 5s com job ativo, 30s parado — a carga fica trivial.
 
@@ -14,7 +14,6 @@ type JobSnapshot = {
   jobType: string
   status: string
   subject: string | null
-  isRecovery?: boolean
   gradeYear: number | null
   classLabel: string | null
   resultExamId: number | null
@@ -39,8 +38,8 @@ export function useGenerationJobs() {
 }
 
 function jobLabel(job: JobSnapshot): string {
-  const fallback = job.jobType === 'gerar_reforco_enem' ? 'Reforço ENEM' : job.jobType === 'gerar_atividade' ? 'Atividade' : 'Prova'
-  const base = `${job.isRecovery ? 'Recuperação · ' : ''}${job.subject ?? fallback}${job.gradeYear ? ` — ${job.gradeYear}º ano` : ''}`
+  const fallback = isActivityJob(job) ? 'Atividade' : 'Reforço ENEM'
+  const base = `${job.subject ?? fallback}${job.gradeYear ? ` — ${job.gradeYear}º ano` : ''}`
   return job.classLabel ? `${base} (${job.classLabel})` : base
 }
 
@@ -74,25 +73,25 @@ export function GenerationJobsProvider({ children }: { children: React.ReactNode
 
       const newToasts: ToastItem[] = []
       for (const job of jobs) {
+        const activity = isActivityJob(job)
+        if (!activity && !isReinforcementJob(job)) continue
         const prev = prevStatuses.current.get(job.id)
         const finishedNow = prev !== undefined && ACTIVE_STATUSES.includes(prev) && (job.status === 'concluido' || job.status === 'erro')
         if (finishedNow) {
-          const activity = isActivityJob(job)
-          const reinforcement = isReinforcementJob(job)
-          const collectionHref = activity ? '/atividades?modo=acompanhar&aba=fila' : reinforcement ? '/reforco?modo=acompanhar&aba=fila' : '/status?aba=fila'
+          const collectionHref = activity ? '/atividades?modo=acompanhar&aba=fila' : '/reforco?modo=acompanhar&aba=fila'
           toastKey.current += 1
           newToasts.push(
             job.status === 'concluido'
               ? {
                   key: toastKey.current,
                   kind: 'ok',
-                  text: `${activity ? 'Atividade' : reinforcement ? 'Reforço ENEM' : 'Prova'} pronto para revisão: ${jobLabel(job)}`,
+                  text: `${activity ? 'Atividade pronta' : 'Reforço ENEM pronto'} para revisão: ${jobLabel(job)}`,
                   href: job.resultExamId ? `/gerar/${job.resultExamId}/revisar` : collectionHref,
                 }
               : {
                   key: toastKey.current,
                   kind: 'err',
-                  text: `Falha na geração d${activity ? 'a atividade' : reinforcement ? 'o reforço ENEM' : 'a prova'}: ${jobLabel(job)}`,
+                  text: `Falha na geração d${activity ? 'a atividade' : 'o reforço ENEM'}: ${jobLabel(job)}`,
                   href: collectionHref,
                 },
           )

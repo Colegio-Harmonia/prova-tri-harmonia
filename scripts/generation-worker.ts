@@ -22,6 +22,7 @@ import { JevUnavailableError } from '../src/lib/ai/jevClient'
 import { classifyAiFailure } from '../src/lib/ai/operationTelemetry'
 import { isPermanentAiProviderFailure } from '../src/lib/ai/providerFailure'
 import { sendChatGenerationJobNotification } from '../src/lib/notifications/googleChat'
+import { SOLO_AUTOMATION_JOB_TYPES } from '../src/lib/pedagogical/soloAutomationPolicy'
 
 const POLL_MS = 3_000
 const STALE_CHECK_MS = 5 * 60_000
@@ -43,7 +44,9 @@ const TEMPORARY_PROVIDER_FAILURES = new Set([
 
 // Leitura de scan e OCR têm workers próprios. Mantê-los fora desta lista
 // impede que uma imagem longa bloqueie geração, adaptação ou pontuação.
-const GENERAL_JOB_TYPES = GENERATION_JOB_TYPES.filter((jobType) => jobType !== 'transcrever_scan' && jobType !== 'processar_scan')
+const GENERAL_JOB_TYPES = GENERATION_JOB_TYPES.filter((jobType) =>
+  jobType !== 'transcrever_scan' && jobType !== 'processar_scan'
+  && !SOLO_AUTOMATION_JOB_TYPES.some((soloType) => soloType === jobType))
 
 // Scripts tsx fora do Next não carregam .env.local sozinhos (mesmo motivo
 // do seed-pedagogical-taxonomies). O worker precisa do ambiente completo
@@ -193,7 +196,10 @@ async function main() {
   }
 
   const concurrency = workerConcurrency()
+  const soloOnly = process.env.SOLO_WORKER_ONLY === '1'
+  const jobTypes = soloOnly ? SOLO_AUTOMATION_JOB_TYPES : GENERAL_JOB_TYPES
   console.log('[worker] prova-tri-worker iniciado (poll a cada %dms, concorrência %d, jobs órfãos após %dmin)', POLL_MS, concurrency, STALE_JOB_MINUTES)
+  if (soloOnly) console.log('[worker] fila exclusiva para classificação SOLO')
 
   // A heartbeat diferencia geração longa de job órfão; só jobs que pararam
   // de renovar por 15 minutos são devolvidos à fila.
@@ -219,7 +225,7 @@ async function main() {
     }
     let job: ClaimedJob | null = null
     try {
-      job = await claimNextJob(GENERAL_JOB_TYPES)
+      job = await claimNextJob(jobTypes)
     } catch (err) {
       // Banco fora do ar não pode matar o worker — espera e tenta de novo.
       console.error('[worker] falha no claim (banco indisponível?):', err instanceof Error ? err.message : err)

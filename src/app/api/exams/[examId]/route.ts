@@ -1,3 +1,4 @@
+import { normalRecoveryReview } from '@/lib/recovery/normalReview'
 import { presentAcervoExam } from '@/lib/exams/acervoPresentation'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { NextRequest, NextResponse } from 'next/server'
@@ -30,6 +31,8 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ examId: 
   return NextResponse.json({
     exam: {
       ...exam,
+      recoveryReview: exam.examKind === 'recuperacao' && result.currentUser.active
+        ? await normalRecoveryReview(exam.id, result.currentUser) : null,
       generationPayload: presentAcervoExam(exam.generationPayload as ExamGenerationResult),
       assigneeName: assignee?.name ?? null,
       assigneeEmail: assignee?.email ?? null,

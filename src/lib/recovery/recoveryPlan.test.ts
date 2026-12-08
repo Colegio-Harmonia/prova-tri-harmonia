@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateStudentMastery, type MasteryEvidenceItem, type PlannedMasterySkill } from '@/lib/curriculum/studentMastery'
-import { buildRecoveryContentPlan, distributeRecoveryQuestions, evidenceForPeriod, periodBimesters, periodLabel, plannedForPeriod, selectRecoverySkills, validateRecoveryContentPlan } from './recoveryPlan'
+import { buildRecoveryContentPlan, distributeRecoveryQuestions, focusCodesFor, missedExamSkill, selectWeakChapters, evidenceForPeriod, periodBimesters, periodLabel, plannedForPeriod, selectRecoverySkills, validateRecoveryContentPlan } from './recoveryPlan'
 
 const scope = { academicYear: 2026, segment: 'anos-finais', gradeYear: 7, subject: 'Matemática' }
 
@@ -36,11 +36,31 @@ describe('selectRecoverySkills', () => {
     const evidence = [item('EF07MA01', 1, 1, 1, 0), item('EF07MA01', 1, 1, 2, 0), item('EF07MA01', 3, 5, 1, 1), item('EF07MA01', 3, 5, 2, 0)]
     const planned = [plan('EF07MA01', 1), plan('EF07MA01', 3)]
     const byBimester = selectRecoverySkills(calculateStudentMastery(plannedForPeriod(planned, { bimester: 1 }), evidenceForPeriod(evidence, { bimester: 1 })))
-    expect(byBimester.weak).toEqual([])
-    expect(byBimester.insufficient.map((skill) => skill.code)).toEqual(['EF07MA01'])
+    // Sozinho no 1º bimestre (0/2) só entra pelo fallback de amostra pequena.
+    expect(byBimester.weak).toEqual([expect.objectContaining({ code: 'EF07MA01', masteryPercent: 0, itemCount: 2, smallSample: true })])
+    expect(byBimester.insufficient).toEqual([])
 
     const year = selectRecoverySkills(calculateStudentMastery(plannedForPeriod(planned, { bimester: null }), evidenceForPeriod(evidence, { bimester: null })))
     expect(year.weak).toEqual([expect.objectContaining({ code: 'EF07MA01', masteryPercent: 25, itemCount: 4 })])
+    expect(year.weak[0]!.smallSample).toBeUndefined()
+  })
+
+  it('sem nenhuma fraca com amostra suficiente, leva as de amostra pequena abaixo de 60% (marcadas)', () => {
+    // Caso do lote 7: uma prova só no semestre, uma questão por habilidade.
+    const evidence = [item('EF07MA01', 3, 5, 1, 0), item('EF07MA02', 3, 5, 2, 0.5), item('EF07MA03', 3, 5, 3, 1)]
+    const { weak, insufficient } = selectRecoverySkills(calculateStudentMastery([], evidenceForPeriod(evidence, { bimester: null, semester: 2 })))
+    expect(weak.map((skill) => [skill.code, skill.masteryPercent, skill.smallSample])).toEqual([['EF07MA01', 0, true], ['EF07MA02', 50, true]])
+    expect(insufficient.map((skill) => skill.code)).toEqual(['EF07MA03'])
+  })
+
+  it('com alguma fraca de amostra suficiente, a amostra pequena continua de fora', () => {
+    const evidence = [
+      item('EF07MA01', 1, 1, 1, 0), item('EF07MA01', 1, 1, 2, 0), item('EF07MA01', 1, 2, 1, 1), item('EF07MA01', 1, 2, 2, 0),
+      item('EF07MA02', 1, 1, 3, 0),
+    ]
+    const { weak, insufficient } = selectRecoverySkills(calculateStudentMastery([], evidence))
+    expect(weak.map((skill) => skill.code)).toEqual(['EF07MA01'])
+    expect(insufficient.map((skill) => skill.code)).toEqual(['EF07MA02'])
   })
 
   it('no semestre, soma só os dois bimestres dele', () => {
@@ -107,5 +127,72 @@ describe('buildRecoveryContentPlan', () => {
     expect(validateRecoveryContentPlan(plan, [0], 12)).toMatch(/soma 5/)
     expect(validateRecoveryContentPlan([{ ...plan[0]!, unitRowIndex: 9, questionCount: 12 }], [0], 12)).toMatch(/não pertence/)
     expect(validateRecoveryContentPlan([{ ...plan[0]!, questionCount: 6 }, { ...plan[0]!, questionCount: 6 }], [0], 12)).toMatch(/uma vez/)
+  })
+})
+
+describe('aluno que faltou à prova do bimestre', () => {
+  // Lote 25 (Inglês 4º B): planejamento sem BNCC; antes ficava "sem habilidades".
+  const units = [
+    { rowIndex: 0, codes: [], bimester: 3 },
+    { rowIndex: 1, codes: [], bimester: 3 },
+    { rowIndex: 2, codes: [], bimester: 4 },
+    { rowIndex: 3, codes: [], bimester: 4 },
+  ]
+
+  it('distribui a prova entre os capítulos do bimestre faltado, mesmo sem BNCC', () => {
+    const { contentPlan, unplannedCodes } = buildRecoveryContentPlan(units, [missedExamSkill(4)], 12)
+    expect(contentPlan.map((item) => item.unitRowIndex)).toEqual([2, 3])
+    expect(contentPlan.reduce((sum, item) => sum + item.questionCount, 0)).toBe(12)
+    expect(unplannedCodes).toEqual([])
+    expect(validateRecoveryContentPlan(contentPlan, units.map((unit) => unit.rowIndex), 12)).toBeNull()
+  })
+
+  it('soma o bimestre faltado às habilidades fracas do outro bimestre', () => {
+    const withCodes = [{ rowIndex: 0, codes: ['EF06LP01'], bimester: 3 }, { rowIndex: 1, codes: ['EF06LP02'], bimester: 3 }, { rowIndex: 2, codes: ['EF06LP09'], bimester: 4 }]
+    const weak = [{ code: 'EF06LP01', description: null, masteryPercent: 20, itemCount: 4 }, missedExamSkill(4)]
+    const { contentPlan } = buildRecoveryContentPlan(withCodes, weak, 10)
+    expect(contentPlan.map((item) => item.unitRowIndex)).toEqual([0, 2])
+    expect(contentPlan.reduce((sum, item) => sum + item.questionCount, 0)).toBe(10)
+  })
+
+  it('capítulo sem bimestre conta como do bimestre faltado', () => {
+    const { contentPlan } = buildRecoveryContentPlan([{ rowIndex: 0, codes: [], bimester: null }], [missedExamSkill(2)], 10)
+    expect(contentPlan).toEqual([{ unitRowIndex: 0, questionCount: 10, priority: 'alta', visualAid: 'auto' }])
+  })
+
+  it('o marcador não vai como código BNCC para a geração', () => {
+    expect(focusCodesFor([{ code: 'EF06LP01', description: null, masteryPercent: 20, itemCount: 4 }, missedExamSkill(4)])).toEqual(['EF06LP01'])
+  })
+})
+
+describe('diagnóstico por conteúdo (capítulo)', () => {
+  // Inglês 4º B, prova 533: 3 questões do cap. 1, 3 do cap. 2, 2 do cap. 3.
+  const units = [
+    { rowIndex: 0, codes: [], bimester: 4, title: '1. How are you today?' },
+    { rowIndex: 1, codes: [], bimester: 4, title: '2. The five senses' },
+    { rowIndex: 2, codes: [], bimester: 4, title: '1. Wild animals' },
+    { rowIndex: 3, codes: [], bimester: 3, title: '1. Wild animals' },
+  ]
+  const q = (title: string, earned: number, bimester = 4) => ({ title, bimester, earnedPoints: earned, possiblePoints: 1, questions: 1 })
+
+  it('capítulo abaixo de 60% vira item fraco, casando título e bimestre', () => {
+    const weak = selectWeakChapters(units, [
+      q('1. How are you today?', 1), q('1. How are you today?', 0), q('1. How are you today?', 0),
+      q('2. The five senses', 1), q('2. The five senses', 1), q('2. The five senses', 0),
+      q('1. Wild  animals', 0), q('1. Wild animals', 1),
+      q('Capítulo que não está no planejamento', 0),
+    ])
+    expect(weak.map((skill) => [skill.chapterRowIndex, skill.masteryPercent, skill.itemCount, skill.smallSample ?? false])).toEqual([
+      [0, 33.3, 3, false],
+      [2, 50, 2, true],
+    ])
+  })
+
+  it('o capítulo fraco recebe as questões e não vai como BNCC', () => {
+    const weak = selectWeakChapters(units, [q('1. How are you today?', 0), q('1. How are you today?', 0), q('1. How are you today?', 1), q('2. The five senses', 0), q('2. The five senses', 0), q('2. The five senses', 0)])
+    const { contentPlan } = buildRecoveryContentPlan(units, weak, 10)
+    expect(contentPlan.map((item) => item.unitRowIndex)).toEqual([0, 1])
+    expect(contentPlan.reduce((sum, item) => sum + item.questionCount, 0)).toBe(10)
+    expect(focusCodesFor(weak)).toEqual([])
   })
 })

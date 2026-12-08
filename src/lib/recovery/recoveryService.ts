@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { isTransientGoogleError } from '@/lib/docs/googleWrite'
+import { isPublishedRecoveryExam, publishedRecoveryExam, recoveryReviewRevision } from './publication'
 // Serviço da prova de recuperação individualizada (18/11/2026). Regras puras
 // em ./recoveryPlan.ts; fluxo completo em docs/PROVA_RECUPERACAO.md.
 //
@@ -12,18 +15,23 @@
 // envia o lote → coordenação/direção aprova (gera os Docs) → fila de
 // impressão por sala.
 
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { curriculumPlans, curriculumPlanVersions, generatedExams, generationJobs, recoveryRounds, recoveryStudents, type RecoveryContentPlanItem, type RecoveryRoundStatus, type RecoverySkill } from '@/db/schema'
+import { curriculumPlans, curriculumPlanVersions, examCorrections, generatedExams, generationJobs, recoveryRounds, recoveryStudents, users, type RecoveryContentPlanItem, type RecoveryRoundStatus, type RecoverySkill } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { calculateStudentMastery } from '@/lib/curriculum/studentMastery'
 import { canonicalSubject, evidenceConditions, loadEvidence } from '@/lib/curriculum/masteryData'
+import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
+import type { CorrectionAnswer } from '@/types/correction'
 import { PLAN_VERSION_STATUS_FOR_GENERATION } from '@/lib/curriculum/planCurriculum'
 import { getCurriculumForExam } from '@/lib/sheets/curriculumService'
 import { gerarProvaJobPayloadSchema } from '@/lib/queue/types'
+import { consultarSituacoesAee } from './harmohubAee'
+import { adaptedRecoveryPayload, pendingRecoveryProposals } from './aeeState'
+import { sourceFingerprint } from './aeeService'
 import { generateExamDocs } from '@/lib/docs/generateExamDocs'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
-import { buildRecoveryContentPlan, evidenceForPeriod, periodBimesters, periodLabel, RECOVERY_RULES, selectRecoverySkills, validateRecoveryContentPlan, type RecoveryUnit } from './recoveryPlan'
+import { buildRecoveryContentPlan, evidenceForPeriod, focusCodesFor, missedExamSkill, periodBimesters, selectWeakChapters, type ChapterEvidence, periodLabel, RECOVERY_RULES, selectRecoverySkills, validateRecoveryContentPlan, type RecoveryUnit } from './recoveryPlan'
 
 export class RecoveryError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
@@ -72,6 +80,7 @@ export async function openRound(input: { classroomCourseId: string; classLabel: 
   ) })
   if (existing) {
     assertRoundAccess(existing, viewer)
+    if (existing.archivedAt) throw new RecoveryError('O lote deste período está arquivado.', 409)
     return existing
   }
   const [created] = await db.insert(recoveryRounds).values({
@@ -95,7 +104,7 @@ export function assertRoundAccess(round: Round, viewer: Viewer) {
 
 export async function getRound(roundId: number, viewer: Viewer): Promise<Round> {
   const round = await db.query.recoveryRounds.findFirst({ where: eq(recoveryRounds.id, roundId) })
-  if (!round) throw new RecoveryError('Lote de recuperação não encontrado.', 404)
+  if (!round || round.archivedAt) throw new RecoveryError('Lote de recuperação não encontrado.', 404)
   assertRoundAccess(round, viewer)
   return round
 }
@@ -104,17 +113,71 @@ function assertEditable(round: Round) {
   if (round.status !== 'aberto') throw new RecoveryError('O lote já foi enviado para aprovação. Peça à coordenação para devolvê-lo antes de mudar os alunos.', 409)
 }
 
-export async function listRounds(viewer: Viewer, filters: { classroomCourseId?: string; statuses?: RecoveryRoundStatus[] } = {}) {
+export async function openRoundForAddition(round: Round, viewer: Viewer) {
+  assertRoundAccess(round, viewer)
+  if (round.status === 'aberto') return
+  if (round.approvalJob?.state === 'pendente') throw new RecoveryError('Aguarde a conclusão da geração dos documentos antes de reabrir o lote.', 409)
+  const [opened] = await db.update(recoveryRounds).set({ status: 'aberto', approvalJob: null, updatedAt: new Date() })
+    .where(and(eq(recoveryRounds.id, round.id), eq(recoveryRounds.status, round.status),
+      sql`${recoveryRounds.approvalJob}->>'state' IS DISTINCT FROM 'pendente'`))
+    .returning({ id: recoveryRounds.id })
+  if (!opened) throw new RecoveryError('A etapa do lote mudou. Atualize a página antes de abrir a inclusão.', 409)
+}
+
+export async function closeRoundAddition(round: Round, viewer: Viewer) {
+  assertRoundAccess(round, viewer)
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (current?.status !== 'aberto' || (!current.approvedAt && !current.printedAt)) {
+      throw new RecoveryError('O lote precisa estar com uma inclusão aberta após a aprovação.', 409)
+    }
+
+    const students = await tx.select().from(recoveryStudents).where(eq(recoveryStudents.roundId, current.id)).for('update')
+    const active = students.filter(student => student.status !== 'removido' && student.status !== 'sem_habilidades')
+    const exams = await tx.select().from(generatedExams).where(inArray(generatedExams.id, active.flatMap(student => student.examId ? [student.examId] : [])))
+    const byId = new Map(exams.map(exam => [exam.id, exam]))
+    if (!active.length || active.some(student => {
+      const exam = byId.get(student.examId ?? 0)
+      return student.status !== 'gerada' || !exam || !isPublishedRecoveryExam(exam, current)
+    })) {
+      throw new RecoveryError('Há alunos sem prova publicada. Conclua a inclusão ou remova as pendências antes de encerrá-la.', 409)
+    }
+
+    await tx.update(recoveryRounds).set({ status: current.printedAt ? 'impresso' : 'aprovado', updatedAt: new Date() })
+      .where(eq(recoveryRounds.id, current.id))
+  })
+}
+
+export async function listRounds(viewer: Viewer, filters: { classroomCourseId?: string; statuses?: RecoveryRoundStatus[]; includeAee?: boolean } = {}) {
   const rounds = await db.select().from(recoveryRounds).where(and(
+    isNull(recoveryRounds.archivedAt),
     ...(filters.classroomCourseId ? [eq(recoveryRounds.classroomCourseId, filters.classroomCourseId)] : []),
     ...(filters.statuses?.length ? [inArray(recoveryRounds.status, filters.statuses)] : []),
     ...(!isStaffSuperuser(viewer.role) ? [eq(recoveryRounds.createdBy, viewer.id)] : []),
   )).orderBy(asc(recoveryRounds.classLabel), asc(recoveryRounds.subject), desc(recoveryRounds.createdAt))
   if (!rounds.length) return []
-  const students = await db.select({ roundId: recoveryStudents.roundId, status: recoveryStudents.status }).from(recoveryStudents).where(inArray(recoveryStudents.roundId, rounds.map((round) => round.id)))
+  const students = await db.select({
+    roundId: recoveryStudents.roundId, status: recoveryStudents.status, examId: recoveryStudents.examId,
+    classroomStudentId: recoveryStudents.classroomStudentId, name: recoveryStudents.studentName,
+    hasAdaptation: isNotNull(recoveryStudents.aeeAdaptation).as('has_adaptation'),
+  }).from(recoveryStudents).where(inArray(recoveryStudents.roundId, rounds.map(round => round.id)))
+  const generated = students.filter(student => student.status === 'gerada' && student.examId)
+  const identities = [...new Map(generated.filter(student => !student.hasAdaptation)
+    .map(student => [student.classroomStudentId, student])).values()]
+  const [aee, owners] = filters.includeAee ? await Promise.all([
+    consultarSituacoesAee(identities),
+    db.select({ id: users.id, name: users.name }).from(users)
+      .where(inArray(users.id, [...new Set(rounds.map(round => round.createdBy))])),
+  ]) : [null, []]
+  const names = new Map(owners.map(owner => [owner.id, owner.name]))
   return rounds.map((round) => {
-    const mine = students.filter((student) => student.roundId === round.id && student.status !== 'removido')
-    return { ...round, studentCount: mine.length, readyCount: mine.filter((student) => student.status === 'gerada').length, generatingCount: mine.filter((student) => student.status === 'gerando').length }
+    const mine = students.filter(student => student.roundId === round.id && student.status !== 'removido')
+    const ready = generated.filter(student => student.roundId === round.id)
+    return { ...round, studentCount: mine.length, readyCount: ready.length,
+      generatingCount: mine.filter(student => student.status === 'gerando').length,
+      aeeGeneratedCount: aee ? ready.filter(student => student.hasAdaptation || aee.get(student.classroomStudentId) === 'aee').length : undefined,
+      ownerName: names.get(round.createdBy),
+    }
   })
 }
 
@@ -160,20 +223,123 @@ export async function roundCurriculum(round: Round) {
 // Diagnóstico: habilidades fracas por aluno
 // ---------------------------------------------------------------------------
 
-/** Habilidades fracas e insuficientes de cada aluno, lidas das correções revisadas que o usuário pode ver. */
-export async function diagnoseStudents(round: Round, viewer: Viewer) {
+/**
+ * Bimestres do período em que o aluno faltou à prova da disciplina e não tem
+ * nenhuma outra correção revisada com presença. Mesmo escopo de acesso das
+ * evidências: professor só enxerga as provas atribuídas a ele.
+ */
+async function missedBimestersByStudent(round: Round, viewer: Viewer, presentBimesters: Map<string, Set<number>>) {
+  const bimesters = periodBimesters(round)
+  const rows = await db.select({ classroomStudentId: examCorrections.classroomStudentId, subject: generatedExams.subject, bimester: generatedExams.bimester })
+    .from(examCorrections)
+    .innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id))
+    .where(and(
+      eq(examCorrections.attendanceStatus, 'ausente'),
+      isNotNull(examCorrections.classroomStudentId),
+      eq(generatedExams.examKind, 'prova'),
+      isNull(generatedExams.archivedAt),
+      eq(generatedExams.academicYear, round.academicYear),
+      eq(generatedExams.segment, round.segment),
+      eq(generatedExams.gradeYear, round.gradeYear),
+      isNotNull(generatedExams.bimester),
+      ...(bimesters ? [inArray(generatedExams.bimester, bimesters)] : []),
+      ...(!isStaffSuperuser(viewer.role) ? [eq(generatedExams.assignedTo, viewer.id)] : []),
+    ))
+  const subject = canonicalSubject(round.subject)
+  const missed = new Map<string, Set<number>>()
+  for (const row of rows) {
+    if (canonicalSubject(row.subject) !== subject || !row.classroomStudentId || row.bimester == null) continue
+    if (presentBimesters.get(row.classroomStudentId)?.has(row.bimester)) continue
+    missed.set(row.classroomStudentId, (missed.get(row.classroomStudentId) ?? new Set()).add(row.bimester))
+  }
+  return missed
+}
+
+/**
+ * Evidência por capítulo (recoveryPlan.ts, regra 5): questões revisadas do
+ * período cujo código BNCC não está planejado em nenhum capítulo do período
+ * (ou que não têm código, como Inglês dos anos iniciais) contam para o
+ * capítulo de onde saíram.
+ */
+async function chapterEvidenceByStudent(round: Round, viewer: Viewer, plannedCodes: Set<string>) {
+  const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
+  const bimesters = periodBimesters(round)
+  const rows = await db.select({
+    subject: generatedExams.subject,
+    bimester: generatedExams.bimester,
+    generationPayload: generatedExams.generationPayload,
+    answers: examCorrections.answers,
+    classroomStudentId: examCorrections.classroomStudentId,
+  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params), isNull(generatedExams.archivedAt)))
+  const subject = canonicalSubject(round.subject)
+  const byStudent = new Map<string, ChapterEvidence[]>()
+  for (const row of rows) {
+    if (!row.classroomStudentId || row.bimester == null || canonicalSubject(row.subject) !== subject) continue
+    if (bimesters && !bimesters.includes(row.bimester)) continue
+    const questions = new Map(((row.generationPayload as ExamGenerationResult).questions ?? []).map((question) => [question.number, question]))
+    const answers = Array.isArray(row.answers) ? row.answers as CorrectionAnswer[] : []
+    for (const answer of answers) {
+      const question = questions.get(answer.questionNumber)
+      const title = question?.curriculumSnapshot?.unitTitle?.trim()
+      if (!question || !title) continue
+      if ((question.bnccCodes ?? []).some((code) => plannedCodes.has(code.trim().toUpperCase()))) continue
+      const graded = answer.type === 'objetiva' ? answer.isCorrect !== null : answer.finalGrade !== null
+      if (!graded) continue
+      const possiblePoints = questionMaxGrade({ weight: answer.weight ?? question.weight })
+      const earnedPoints = answer.type === 'objetiva' ? (answer.isCorrect ? possiblePoints : 0) : Math.min(Math.max(answer.finalGrade ?? 0, 0), possiblePoints)
+      const list = byStudent.get(row.classroomStudentId) ?? []
+      list.push({ title, bimester: row.bimester, earnedPoints, possiblePoints, questions: 1 })
+      byStudent.set(row.classroomStudentId, list)
+    }
+  }
+  return byStudent
+}
+
+/**
+ * Habilidades fracas e insuficientes de cada aluno, lidas das correções
+ * revisadas que o usuário pode ver. Quem faltou à prova de um bimestre do
+ * período ganha o marcador `missedBimester` (recoveryPlan.ts, regra 4) e
+ * questão sem BNCC planejada vira diagnóstico por capítulo (regra 5).
+ * `chapters` evita reler o planejamento quando quem chama já leu; sem
+ * planejamento aprovado, fica só a leitura por BNCC (como antes).
+ */
+export async function diagnoseStudents(round: Round, viewer: Viewer, chapters?: RecoveryChapter[]) {
+  const units = chapters ?? await roundCurriculum(round).then((curriculum) => curriculum.chapters).catch(() => [] as RecoveryChapter[])
+  const plannedCodes = new Set(units.flatMap((unit) => unit.codes.map((code) => code.toUpperCase())))
   const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
   const { evidence } = await loadEvidence(evidenceConditions(viewer, params))
   const subject = canonicalSubject(round.subject)
-  const scoped = evidenceForPeriod(evidence.filter((item) => canonicalSubject(item.subject) === subject), round)
-  const byStudent = new Map<string, typeof scoped>()
-  for (const item of scoped) {
-    if (!item.studentKey.startsWith('classroom:')) continue
+  const ofSubject = evidence.filter((item) => canonicalSubject(item.subject) === subject && item.studentKey.startsWith('classroom:'))
+  const presentBimesters = new Map<string, Set<number>>()
+  for (const item of ofSubject) {
+    const id = item.studentKey.slice('classroom:'.length)
+    presentBimesters.set(id, (presentBimesters.get(id) ?? new Set()).add(item.bimester))
+  }
+  // Com planejamento lido, código fora do planejamento vai para o diagnóstico por capítulo.
+  const bnccEvidence = units.length ? ofSubject.filter((item) => plannedCodes.has(item.code.toUpperCase())) : ofSubject
+  const byStudent = new Map<string, typeof ofSubject>()
+  for (const item of evidenceForPeriod(bnccEvidence, round)) {
     const id = item.studentKey.slice('classroom:'.length)
     byStudent.set(id, [...(byStudent.get(id) ?? []), item])
   }
   const result = new Map<string, { weak: RecoverySkill[]; insufficient: RecoverySkill[] }>()
+  const entry = (studentId: string) => result.get(studentId) ?? { weak: [], insufficient: [] }
   for (const [studentId, items] of byStudent) result.set(studentId, selectRecoverySkills(calculateStudentMastery([], items)))
+  if (units.length) {
+    for (const [studentId, items] of await chapterEvidenceByStudent(round, viewer, plannedCodes)) {
+      const weakChapters = selectWeakChapters(units, items)
+      if (!weakChapters.length) continue
+      const current = entry(studentId)
+      // Capítulo de amostra pequena só entra se o aluno não tem outra leitura fraca, como na BNCC.
+      const solid = weakChapters.filter((chapter) => !chapter.smallSample)
+      const hasOther = current.weak.some((skill) => !skill.smallSample)
+      result.set(studentId, { ...current, weak: [...current.weak, ...(solid.length || hasOther ? solid : weakChapters)] })
+    }
+  }
+  for (const [studentId, bimesters] of await missedBimestersByStudent(round, viewer, presentBimesters)) {
+    const current = entry(studentId)
+    result.set(studentId, { ...current, weak: [...current.weak, ...[...bimesters].sort((a, b) => a - b).map(missedExamSkill)] })
+  }
   return result
 }
 
@@ -198,7 +364,7 @@ async function enqueueStudentExam(round: Round, recoveryStudentId: number, conte
     classLabel: round.classLabel.slice(0, 120),
     contentPlan: contentPlan.filter((item) => item.questionCount > 0),
     ...(planIds.length === 1 ? { curriculumPlanId: planIds[0] } : { curriculumPlanIds: planIds }),
-    focusBnccCodes: focusCodes,
+    ...(focusCodes.length ? { focusBnccCodes: focusCodes } : {}),
     recoveryStudentId,
   })
   if (!parsed.success) throw new RecoveryError(parsed.error.issues.map((issue) => issue.message).join(' '), 422)
@@ -215,30 +381,50 @@ async function archiveExam(examId: number | null) {
  * Marca alunos: lê as habilidades fracas de cada um e monta a matriz por
  * capítulo. Nada vai para a fila aqui; a geração começa na Conferência.
  */
-export async function flagStudents(round: Round, students: RosterStudent[], viewer: Viewer) {
-  assertEditable(round)
-  if (!students.length) throw new RecoveryError('Selecione pelo menos um aluno.')
-  const [diagnosis, { chapters }] = await Promise.all([diagnoseStudents(round, viewer), roundCurriculum(round)])
-  const existing = await db.select().from(recoveryStudents).where(eq(recoveryStudents.roundId, round.id))
-  const outcome = { planned: 0, withoutSkills: 0, alreadyFlagged: 0 }
-
-  for (const student of students) {
-    const current = existing.find((row) => row.classroomStudentId === student.classroomStudentId)
-    if (current && current.status !== 'removido' && current.status !== 'sem_habilidades') { outcome.alreadyFlagged += 1; continue }
-    const { weak, insufficient } = diagnosis.get(student.classroomStudentId) ?? { weak: [], insufficient: [] }
-    const { contentPlan } = buildRecoveryContentPlan(chapters, weak, round.questionCount)
-    const values = {
-      studentName: student.name, studentEmail: student.email, weakSkills: weak, insufficientSkills: insufficient, bnccPlan: [], contentPlan,
-      status: contentPlan.length ? 'planejado' as const : 'sem_habilidades' as const, examId: null, jobId: null,
-      flaggedBy: viewer.id, flaggedAt: new Date(), updatedAt: new Date(),
-    }
-    if (current) await db.update(recoveryStudents).set(values).where(eq(recoveryStudents.id, current.id))
-    else await db.insert(recoveryStudents).values({ roundId: round.id, classroomStudentId: student.classroomStudentId, ...values })
-    if (contentPlan.length) outcome.planned += 1
-    else outcome.withoutSkills += 1
+export async function flagStudents(round: Round, students: RosterStudent[], viewer: Viewer, inclusionVersion?: string) {
+  assertRoundAccess(round, viewer)
+  const adding = inclusionVersion !== undefined
+  const versionOf = (r: Round) => (r.updatedAt ?? r.createdAt).toISOString()
+  if (adding && (round.status === 'aberto' || versionOf(round) !== inclusionVersion)) {
+    throw new RecoveryError('A etapa do lote mudou. Atualize a página antes de confirmar a inclusão.', 409)
   }
-  await db.update(recoveryRounds).set({ updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
-  return outcome
+  if (!adding) assertEditable(round)
+  if (round.approvalJob?.state === 'pendente') throw new RecoveryError('Aguarde a geração dos documentos antes de incluir alunos.', 409)
+  if (!students.length) throw new RecoveryError('Selecione pelo menos um aluno.')
+  const { chapters } = await roundCurriculum(round)
+  const diagnosis = await diagnoseStudents(round, viewer, chapters)
+  return db.transaction(async tx => {
+    const [current] = await tx.select().from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (!current) throw new RecoveryError('Lote de recuperação não encontrado.', 404)
+    if (adding && (current.status !== round.status || versionOf(current) !== inclusionVersion || current.approvalJob?.state === 'pendente')) {
+      throw new RecoveryError('A etapa do lote mudou. Atualize a página antes de confirmar a inclusão.', 409)
+    }
+    if (!adding) assertEditable(current)
+    const existing = await tx.select().from(recoveryStudents).where(eq(recoveryStudents.roundId, round.id))
+    const outcome = { planned: 0, withoutSkills: 0, alreadyFlagged: 0 }
+
+    for (const student of students) {
+      const current = existing.find((row) => row.classroomStudentId === student.classroomStudentId)
+      if (current && current.status !== 'removido' && current.status !== 'sem_habilidades') { outcome.alreadyFlagged += 1; continue }
+      const { weak, insufficient } = diagnosis.get(student.classroomStudentId) ?? { weak: [], insufficient: [] }
+      const { contentPlan } = buildRecoveryContentPlan(chapters, weak, round.questionCount)
+      const values = {
+        studentName: student.name, studentEmail: student.email, weakSkills: weak, insufficientSkills: insufficient, bnccPlan: [], contentPlan,
+        aeeAdaptation: null, status: contentPlan.length ? 'planejado' as const : 'sem_habilidades' as const, examId: null, jobId: null,
+        flaggedBy: viewer.id, flaggedAt: new Date(), updatedAt: new Date(),
+      }
+      if (current) await tx.update(recoveryStudents).set(values).where(eq(recoveryStudents.id, current.id))
+      else await tx.insert(recoveryStudents).values({ roundId: round.id, classroomStudentId: student.classroomStudentId, ...values })
+      if (contentPlan.length) outcome.planned += 1
+      else outcome.withoutSkills += 1
+    }
+    if (adding && !outcome.planned) {
+      throw new RecoveryError('Nenhum aluno selecionado tem matriz nova para incluir neste lote.', 422)
+    }
+    await tx.update(recoveryRounds).set({ updatedAt: new Date(), ...(adding ? { status: 'aberto' as const, approvalJob: null } : {}) })
+      .where(eq(recoveryRounds.id, round.id))
+    return outcome
+  })
 }
 
 /**
@@ -266,6 +452,14 @@ async function getStudent(round: Round, recoveryStudentId: number) {
   return student
 }
 
+async function assertUnpublishedStudent(round: Round, student: typeof recoveryStudents.$inferSelect) {
+  if (!student.examId) return
+  const exam = await db.query.generatedExams.findFirst({
+    where: eq(generatedExams.id, student.examId), columns: { printedAt: true, finalizedAt: true, provaDocId: true },
+  })
+  if (exam && isPublishedRecoveryExam(exam, round)) throw new RecoveryError('A prova deste aluno já foi aprovada e está protegida.', 409)
+}
+
 /** Matriz do aluno ajustada pelo professor na Conferência. */
 export async function updateStudentPlan(round: Round, recoveryStudentId: number, contentPlan: RecoveryContentPlanItem[]) {
   assertEditable(round)
@@ -277,13 +471,19 @@ export async function updateStudentPlan(round: Round, recoveryStudentId: number,
   await db.update(recoveryStudents).set({ contentPlan: contentPlan.filter((item) => item.questionCount > 0), updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
 }
 
-/** Envia para a fila todos os alunos com matriz conferida ('planejado'). */
-export async function generatePlanned(round: Round, viewer: Viewer) {
+/**
+ * Envia para a fila todos os alunos com matriz conferida ('planejado').
+ * O job sai em nome do professor dono do lote, não de quem clicou: o worker
+ * usa job.requestedBy como createdBy/assignedTo da prova, e com a direção
+ * clicando o professor recebia 403 na revisão (lote 7, provas 853-856,
+ * 26/11/2026).
+ */
+export async function generatePlanned(round: Round) {
   assertEditable(round)
   const planned = (await activeStudents(round.id)).filter((student) => student.status === 'planejado')
   if (!planned.length) throw new RecoveryError('Nenhum aluno com matriz pronta para gerar.', 409)
   for (const student of planned) {
-    const jobId = await enqueueStudentExam(round, student.id, student.contentPlan, student.weakSkills.map((skill) => skill.code), viewer.id)
+    const jobId = await enqueueStudentExam(round, student.id, student.contentPlan, focusCodesFor(student.weakSkills), round.createdBy)
     await db.update(recoveryStudents).set({ status: 'gerando', jobId, examId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
   }
   return { queued: planned.length }
@@ -291,21 +491,66 @@ export async function generatePlanned(round: Round, viewer: Viewer) {
 
 /**
  * Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual.
- * Lote antigo sem matriz por capítulo ganha a matriz automática.
+ * Lote antigo sem matriz por capítulo ganha a matriz automática. Aluno sem
+ * matriz ("sem habilidades") é diagnosticado de novo: a leitura gravada pode
+ * ser de antes de uma correção do planejamento ou das regras (ausente,
+ * diagnóstico por capítulo — lote 28, 30/11/2026).
  */
-export async function regenerateStudent(round: Round, recoveryStudentId: number) {
+export async function regenerateStudent(round: Round, recoveryStudentId: number, viewer: Viewer) {
   assertEditable(round)
   const student = await getStudent(round, recoveryStudentId)
-  if (!student.weakSkills.length) throw new RecoveryError('Este aluno não tem habilidade abaixo de 60% no período; não há prova a gerar.', 422)
-  let contentPlan = student.contentPlan
-  if (!contentPlan.length) contentPlan = buildRecoveryContentPlan((await roundCurriculum(round)).chapters, student.weakSkills, round.questionCount).contentPlan
+  await assertUnpublishedStudent(round, student)
+  let { weakSkills, insufficientSkills, contentPlan } = student
+  if (student.status === 'sem_habilidades' || !contentPlan.length) {
+    const { chapters } = await roundCurriculum(round)
+    if (student.status === 'sem_habilidades') {
+      const fresh = (await diagnoseStudents(round, viewer, chapters)).get(student.classroomStudentId) ?? { weak: [], insufficient: [] }
+      weakSkills = fresh.weak
+      insufficientSkills = fresh.insufficient
+    }
+    contentPlan = buildRecoveryContentPlan(chapters, weakSkills, round.questionCount).contentPlan
+  }
+  if (!weakSkills.length) throw new RecoveryError('Este aluno não tem habilidade nem capítulo abaixo de 60% no período, e não faltou a nenhuma prova do período; não há prova a gerar.', 422)
   await archiveExam(student.examId)
-  await db.update(recoveryStudents).set({ status: contentPlan.length ? 'planejado' : 'sem_habilidades', contentPlan, examId: null, jobId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
+  await db.update(recoveryStudents).set({ aeeAdaptation: null, status: contentPlan.length ? 'planejado' : 'sem_habilidades', weakSkills, insufficientSkills, contentPlan, examId: null, jobId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
+}
+
+export async function archivePublishedRecoveryExam(round: Round, studentId: number, examId: number, viewer: Viewer) {
+  if (!isStaffSuperuser(viewer.role)) throw new RecoveryError('Só a Coordenação ou a Direção pode substituir uma prova já emitida.', 403)
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (!current || current.archivedAt || current.status === 'em_aprovacao' || current.approvalJob?.state === 'pendente') {
+      throw new RecoveryError('A etapa deste lote não permite substituir a prova agora.', 409)
+    }
+    const [student] = await tx.select().from(recoveryStudents)
+      .where(and(eq(recoveryStudents.id, studentId), eq(recoveryStudents.roundId, current.id))).for('update')
+    if (!student || student.examId !== examId || student.status !== 'gerada') {
+      throw new RecoveryError('A prova do aluno mudou. Atualize a página antes de continuar.', 409)
+    }
+    const [exam] = await tx.select().from(generatedExams).where(eq(generatedExams.id, examId)).for('update')
+    if (!exam || exam.archivedAt || !isPublishedRecoveryExam(exam, current)) {
+      throw new RecoveryError('Esta prova não está disponível para substituição.', 409)
+    }
+    const corrections = await tx.select({ status: examCorrections.status }).from(examCorrections)
+      .where(eq(examCorrections.examId, examId)).for('update')
+    if (corrections.some(correction => correction.status === 'revisado')) {
+      throw new RecoveryError('Esta prova já tem correção revisada e não pode ser substituída por este botão.', 409)
+    }
+    if (!student.contentPlan.length) throw new RecoveryError('A matriz anterior não está disponível para retomar a conferência.', 422)
+
+    const now = new Date()
+    await tx.update(generatedExams).set({ archivedAt: now }).where(eq(generatedExams.id, examId))
+    await tx.update(recoveryStudents).set({
+      status: 'planejado', examId: null, jobId: null, aeeAdaptation: null, normalReviewHash: null, updatedAt: now,
+    }).where(eq(recoveryStudents.id, studentId))
+    await tx.update(recoveryRounds).set({ status: 'aberto', approvalJob: null, updatedAt: now }).where(eq(recoveryRounds.id, current.id))
+  })
 }
 
 export async function removeStudent(round: Round, recoveryStudentId: number) {
   assertEditable(round)
   const student = await getStudent(round, recoveryStudentId)
+  await assertUnpublishedStudent(round, student)
   await archiveExam(student.examId)
   await db.update(recoveryStudents).set({ status: 'removido', examId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
 }
@@ -336,6 +581,10 @@ export async function roundDetail(round: Round) {
     jobStatus: generationJobs.status,
     jobError: generationJobs.errorMessage,
     examStatus: generatedExams.status,
+    examReviewRevision: recoveryReviewRevision,
+    examPrintedAt: generatedExams.printedAt,
+    examFinalizedAt: generatedExams.finalizedAt,
+    examProvaDocId: generatedExams.provaDocId,
     examQuestionCount: generatedExams.questionCount,
     provaDocUrl: generatedExams.provaDocUrl,
     gabaritoDocUrl: generatedExams.gabaritoDocUrl,
@@ -344,14 +593,29 @@ export async function roundDetail(round: Round) {
     .leftJoin(generatedExams, eq(generatedExams.id, recoveryStudents.examId))
     .where(eq(recoveryStudents.roundId, round.id))
     .orderBy(asc(recoveryStudents.studentName))
+  const published = (row: typeof students[number]) => isPublishedRecoveryExam({
+    printedAt: row.examPrintedAt, finalizedAt: row.examFinalizedAt, provaDocId: row.examProvaDocId,
+  }, round)
+  const aee = round.status === 'aberto' ? await consultarSituacoesAee(students.filter(row => row.student.status !== 'removido' && !published(row)).map(({ student }) => ({
+    classroomStudentId: student.classroomStudentId, name: student.studentName,
+  }))) : null
   return {
     round,
     students: students.filter((row) => row.student.status !== 'removido').map((row) => ({
       ...row.student,
+      aeeAdaptation: undefined,
+      normalReviewHash: undefined,
+      normalReviewApproved: Boolean(row.student.normalReviewHash && row.student.normalReviewHash === row.examReviewRevision),
+      aee: aee?.get(row.student.classroomStudentId) ?? (row.student.aeeAdaptation ? 'aee' : 'comum'),
+      aeeReady: Boolean(row.student.aeeAdaptation),
+      pendingAeeProposals: pendingRecoveryProposals(row.student.aeeAdaptation).length,
+      aeeApproved: row.student.aeeAdaptation?.approved === true && !pendingRecoveryProposals(row.student.aeeAdaptation).length,
       // O estado de geração vem da fila: um job com erro definitivo aparece como erro.
       generation: row.student.status === 'gerando' ? (row.jobStatus === 'erro' || row.jobStatus === 'cancelado' ? 'erro' : 'na_fila') : null,
       jobError: row.student.status === 'gerando' && row.jobStatus === 'erro' ? row.jobError : null,
       examStatus: row.examStatus,
+      printed: Boolean(row.examPrintedAt),
+      published: published(row),
       examQuestionCount: row.examQuestionCount,
       provaDocUrl: row.provaDocUrl,
       gabaritoDocUrl: row.gabaritoDocUrl,
@@ -373,43 +637,137 @@ export async function submitRound(round: Round, viewer: Viewer) {
   if (students.some((student) => student.status === 'planejado')) throw new RecoveryError('Há alunos com matriz conferida que ainda não foram gerados. Clique em "Gerar provas" ou remova esses alunos antes de enviar.', 409)
   if (students.some((student) => student.status === 'gerando')) throw new RecoveryError('Ainda há provas sendo geradas ou com erro. Gere de novo ou remova esses alunos antes de enviar.', 409)
   if (!students.some((student) => student.status === 'gerada')) throw new RecoveryError('Nenhuma prova gerada neste lote.', 409)
-  await db.update(recoveryRounds).set({ status: 'em_aprovacao', submittedBy: viewer.id, submittedAt: new Date(), updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
+  const ready = students.filter(student => student.status === 'gerada')
+  const published = await db.select({ id: generatedExams.id }).from(generatedExams)
+    .innerJoin(recoveryStudents, eq(generatedExams.id, recoveryStudents.examId))
+    .innerJoin(recoveryRounds, eq(recoveryRounds.id, recoveryStudents.roundId))
+    .where(and(eq(recoveryStudents.roundId, round.id), publishedRecoveryExam))
+  const publishedIds = new Set(published.map(exam => exam.id))
+  const newReady = ready.filter(student => !publishedIds.has(student.examId ?? 0))
+  if ((round.approvedAt || round.printedAt) && !newReady.length) throw new RecoveryError('Gere a prova do novo aluno antes de enviar a inclusão.', 409)
+  const statuses = await consultarSituacoesAee(newReady.map(student => ({ classroomStudentId: student.classroomStudentId, name: student.studentName })))
+  await db.transaction(async tx => {
+    const [locked] = await tx.select({ status: recoveryRounds.status }).from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (locked?.status !== 'aberto') throw new RecoveryError('O lote mudou. Recarregue a página.', 409)
+    const current = await tx.select().from(recoveryStudents).where(eq(recoveryStudents.roundId, round.id)).for('update')
+    if (current.some(student => student.status === 'planejado' || student.status === 'gerando')) throw new RecoveryError('Ainda há provas pendentes.', 409)
+    const pending = current.filter(item => item.status === 'gerada' && !publishedIds.has(item.examId ?? 0))
+    if ((round.approvedAt || round.printedAt) && !pending.length) throw new RecoveryError('Gere a prova do novo aluno antes de enviar a inclusão.', 409)
+    for (const student of pending) {
+      const status = statuses.get(student.classroomStudentId)
+      if (!status || status === 'verificar') throw new RecoveryError(`Confira o vínculo AEE de ${student.studentName} antes de enviar o lote.`, 409)
+      if (status !== 'aee') {
+        if (student.aeeAdaptation) await tx.update(recoveryStudents).set({ aeeAdaptation: null }).where(eq(recoveryStudents.id, student.id))
+        continue
+      }
+      const adaptation = student.aeeAdaptation
+      if (pendingRecoveryProposals(adaptation).length) {
+        throw new RecoveryError(`Revise as propostas pendentes de ${student.studentName}. Aceite ou descarte cada uma e aprove a versão adaptada antes de enviar.`, 409)
+      }
+      if (!student.examId || !adaptation?.approved) {
+        throw new RecoveryError(`Abra e aprove a versão adaptada de ${student.studentName} antes de enviar.`, 409)
+      }
+      const [exam] = await tx.select({ payload: generatedExams.generationPayload }).from(generatedExams).where(eq(generatedExams.id, student.examId)).for('update')
+      if (!exam || sourceFingerprint(exam.payload) !== adaptation.source) throw new RecoveryError('A prova base mudou. Revise e aprove novamente a adaptação.', 409)
+    }
+    await tx.update(recoveryRounds).set({ status: 'em_aprovacao', approvalJob: null, submittedBy: viewer.id, submittedAt: new Date(), updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
+  })
 }
 
 export async function returnRound(round: Round, viewer: Viewer) {
   if (!isStaffSuperuser(viewer.role)) throw new RecoveryError('Só a coordenação ou a direção devolve um lote.', 403)
   if (round.status !== 'em_aprovacao') throw new RecoveryError('Só um lote aguardando aprovação pode ser devolvido.', 409)
-  await db.update(recoveryRounds).set({ status: 'aberto', updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
+  await openRoundForAddition(round, viewer)
 }
 
 /**
  * Aprova o lote e gera os Docs de cada prova. Idempotente: prova que já tem
  * Doc é pulada, então uma falha no meio pode ser retomada aprovando de novo.
  */
-export async function approveRound(round: Round, viewer: Viewer) {
+export async function queueRoundApproval(round: Round, viewer: Viewer) {
   if (!isStaffSuperuser(viewer.role)) throw new RecoveryError('Só a coordenação ou a direção aprova o lote de recuperação.', 403)
   if (round.status !== 'em_aprovacao') throw new RecoveryError('O lote precisa estar aguardando aprovação.', 409)
-  const students = (await activeStudents(round.id)).filter((student) => student.status === 'gerada' && student.examId)
-  const exams = await db.select().from(generatedExams).where(inArray(generatedExams.id, students.map((student) => student.examId!)))
-  const failures: string[] = []
-  for (const exam of exams) {
-    if (exam.provaDocId && exam.gabaritoDocId) continue
-    try {
-      const docs = await generateExamDocs(exam.generationPayload as ExamGenerationResult, { segment: exam.segment, gradeYear: exam.gradeYear, subject: exam.subject, bimester: exam.bimester, examKind: 'recuperacao', nameSuffix: `nº ${exam.id}`, periodLabel: periodLabel(round.bimester, round.semester) })
-      await db.update(generatedExams).set({
-        status: 'aprovado', reviewedAt: new Date(), finalizedAt: new Date(),
-        driveFolderId: docs.driveFolderId, provaDocId: docs.prova.docId, provaDocUrl: docs.prova.url,
-        gabaritoDocId: docs.gabarito.docId, gabaritoDocUrl: docs.gabarito.url, mapaDocId: docs.mapa.docId, mapaDocUrl: docs.mapa.url,
-      }).where(eq(generatedExams.id, exam.id))
-    } catch (error) {
-      console.error(`[recovery] falha ao gerar documentos da prova ${exam.id}:`, error)
-      const student = students.find((item) => item.examId === exam.id)
-      failures.push(`${student?.studentName ?? `prova ${exam.id}`}: ${error instanceof Error ? error.message : 'erro no Google Docs'}`)
+  if (round.approvalJob?.state === 'pendente') return
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (current?.status !== 'em_aprovacao' || current.submittedAt?.getTime() !== round.submittedAt?.getTime()) {
+      throw new RecoveryError('O lote mudou desde o envio. Atualize a página antes de aprovar.', 409)
     }
-  }
-  if (failures.length) return { approved: false, failures }
-  await db.update(recoveryRounds).set({ status: 'aprovado', approvedBy: viewer.id, approvedAt: new Date(), updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
-  return { approved: true, failures }
+    if (current.approvalJob?.state === 'pendente') return
+    await tx.update(recoveryRounds).set({
+      approvalJob: { id: randomUUID(), requestedBy: viewer.id, attempts: 0, runAt: new Date().toISOString(), state: 'pendente' },
+      updatedAt: new Date(),
+    }).where(eq(recoveryRounds.id, current.id))
+  })
+}
+
+export async function approveRound(round: Round, viewer: Viewer, jobId?: string) {
+  if (!isStaffSuperuser(viewer.role)) throw new RecoveryError('Só a coordenação ou a direção aprova o lote de recuperação.', 403)
+  if (round.status !== 'em_aprovacao') throw new RecoveryError('O lote precisa estar aguardando aprovação.', 409)
+  // A inclusão e a devolução aguardam a aprovação desta versão terminar.
+  return db.transaction(async tx => {
+    const [locked] = await tx.select().from(recoveryRounds)
+      .where(eq(recoveryRounds.id, round.id)).for('update')
+    if (locked?.status !== 'em_aprovacao' || locked.submittedAt?.getTime() !== round.submittedAt?.getTime()) {
+      throw new RecoveryError('O lote mudou desde o envio. Atualize a página antes de aprovar.', 409)
+    }
+    const job = locked.approvalJob
+    if (jobId && (job?.id !== jobId || job.state !== 'pendente' || Date.parse(job.runAt) > Date.now())) {
+      throw new RecoveryError('A solicitação de aprovação mudou.', 409)
+    }
+    const students = await tx.select().from(recoveryStudents).where(and(
+      eq(recoveryStudents.roundId, locked.id), eq(recoveryStudents.status, 'gerada'), isNotNull(recoveryStudents.examId),
+    ))
+    if (!students.length) throw new RecoveryError('Nenhuma prova gerada neste lote.', 409)
+    const exams = await tx.select().from(generatedExams).where(inArray(generatedExams.id, students.map((student) => student.examId!)))
+    const failures: string[] = []
+    let canRetry = true
+    for (const exam of exams) {
+      if (isPublishedRecoveryExam(exam, locked)) continue
+      const adaptation = students.find(student => student.examId === exam.id)?.aeeAdaptation
+      try {
+        if (adaptation && (!adaptation.approved || pendingRecoveryProposals(adaptation).length || sourceFingerprint(exam.generationPayload) !== adaptation.source)) {
+          throw new Error('A versão adaptada precisa ser revisada novamente.')
+        }
+        if (exam.provaDocId && exam.gabaritoDocId && exam.mapaDocId && (!adaptation || adaptation.publishedVersion === adaptation.version)) continue
+        const original = exam.generationPayload as ExamGenerationResult
+        const payload = adaptation ? adaptedRecoveryPayload(original, adaptation) : original
+        const docs = await generateExamDocs(payload, { segment: exam.segment, gradeYear: exam.gradeYear, subject: exam.subject, bimester: exam.bimester, examKind: 'recuperacao', recoveryAee: Boolean(adaptation), nameSuffix: `nº ${exam.id}`, periodLabel: periodLabel(round.bimester, round.semester) })
+        await tx.update(generatedExams).set({
+          status: 'aprovado', reviewedAt: new Date(), finalizedAt: new Date(),
+          driveFolderId: docs.driveFolderId, provaDocId: docs.prova.docId, provaDocUrl: docs.prova.url,
+          gabaritoDocId: docs.gabarito.docId, gabaritoDocUrl: docs.gabarito.url, mapaDocId: docs.mapa.docId, mapaDocUrl: docs.mapa.url,
+        }).where(eq(generatedExams.id, exam.id))
+        if (adaptation) {
+          const student = students.find(item => item.examId === exam.id)!
+          await tx.update(recoveryStudents).set({
+            aeeAdaptation: { ...adaptation, publishedVersion: adaptation.version },
+          }).where(eq(recoveryStudents.id, student.id))
+        }
+      } catch (error) {
+        console.error(`[recovery] falha ao gerar documentos da prova ${exam.id}:`, error)
+        canRetry &&= isTransientGoogleError(error)
+        const student = students.find((item) => item.examId === exam.id)
+        failures.push(`${student?.studentName ?? `prova ${exam.id}`}: ${error instanceof Error ? error.message : 'erro no Google Docs'}`)
+        if (jobId && isTransientGoogleError(error)) break
+      }
+    }
+    if (failures.length) {
+      if (job && jobId) {
+        const attempts = job.attempts + 1
+        const retry = canRetry && attempts < 5
+        const runAt = new Date(Date.now() + Math.min(4, 2 ** (attempts - 1)) * 60_000).toISOString()
+        await tx.update(recoveryRounds).set({
+          approvalJob: { ...job, attempts, runAt, state: retry ? 'pendente' : 'erro',
+            error: retry ? undefined : failures.join(' · ').slice(0, 1500) },
+          updatedAt: new Date(),
+        }).where(eq(recoveryRounds.id, round.id))
+      }
+      return { approved: false, failures }
+    }
+    await tx.update(recoveryRounds).set({ status: 'aprovado', approvalJob: null, approvedBy: viewer.id, approvedAt: new Date(), updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
+    return { approved: true, failures }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -418,17 +776,30 @@ export async function approveRound(round: Round, viewer: Viewer) {
 
 /** Provas aprovadas do lote, em ordem alfabética, com o Doc de cada documento. */
 export async function printableExams(round: Round) {
-  if (round.status !== 'aprovado' && round.status !== 'impresso') throw new RecoveryError('O lote ainda não foi aprovado pela coordenação.', 409)
+  if (!round.approvedAt && !round.printedAt && round.status !== 'aprovado' && round.status !== 'impresso') {
+    throw new RecoveryError('O lote ainda não foi aprovado pela coordenação.', 409)
+  }
   return db.select({ studentName: recoveryStudents.studentName, classroomStudentId: recoveryStudents.classroomStudentId, studentEmail: recoveryStudents.studentEmail, examId: generatedExams.id, provaDocId: generatedExams.provaDocId, gabaritoDocId: generatedExams.gabaritoDocId })
     .from(recoveryStudents)
     .innerJoin(generatedExams, eq(generatedExams.id, recoveryStudents.examId))
-    .where(and(eq(recoveryStudents.roundId, round.id), eq(recoveryStudents.status, 'gerada'), isNotNull(generatedExams.provaDocId)))
+    .innerJoin(recoveryRounds, eq(recoveryRounds.id, recoveryStudents.roundId))
+    .where(and(
+      eq(recoveryStudents.roundId, round.id), eq(recoveryStudents.status, 'gerada'), isNotNull(generatedExams.provaDocId),
+      or(eq(recoveryRounds.status, 'aprovado'), publishedRecoveryExam),
+    ))
     .orderBy(asc(recoveryStudents.studentName))
 }
 
-export async function markPrinted(round: Round, viewer: Viewer) {
-  if (round.status !== 'aprovado') return
-  await db.update(recoveryRounds).set({ status: 'impresso', printedBy: viewer.id, printedAt: new Date(), updatedAt: new Date() }).where(eq(recoveryRounds.id, round.id))
-  const exams = await printableExams(round)
-  if (exams.length) await db.update(generatedExams).set({ status: 'impresso', printedAt: new Date() }).where(inArray(generatedExams.id, exams.map((exam) => exam.examId)))
+export async function markPrinted(round: Round, viewer: Viewer, examIds: number[]) {
+  if (round.status !== 'aprovado' || !examIds.length) return
+  await db.transaction(async tx => {
+    const [current] = await tx.select({ status: recoveryRounds.status, approvedAt: recoveryRounds.approvedAt })
+      .from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (current?.status !== 'aprovado' || current.approvedAt?.getTime() !== round.approvedAt?.getTime()) return
+    const now = new Date()
+    await tx.update(generatedExams).set({ status: 'impresso', printedAt: now })
+      .where(and(inArray(generatedExams.id, examIds), isNull(generatedExams.printedAt)))
+    await tx.update(recoveryRounds).set({ status: 'impresso', printedBy: viewer.id, printedAt: now, updatedAt: now })
+      .where(eq(recoveryRounds.id, round.id))
+  })
 }

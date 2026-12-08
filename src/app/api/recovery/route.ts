@@ -13,7 +13,8 @@ export async function GET(req: NextRequest) {
   try {
     const classroomCourseId = req.nextUrl.searchParams.get('classroomCourseId') ?? undefined
     const queue = req.nextUrl.searchParams.get('fila') === '1'
-    const rounds = await listRounds(access.viewer, { classroomCourseId, ...(queue ? { statuses: ['aprovado', 'impresso'] as RecoveryRoundStatus[] } : {}) })
+    const includeAee = req.nextUrl.searchParams.get('incluirAee') === '1'
+    const rounds = await listRounds(access.viewer, { classroomCourseId, includeAee, ...(queue ? { statuses: ['aprovado', 'impresso'] as RecoveryRoundStatus[] } : {}) })
     return NextResponse.json({ rounds })
   } catch (error) {
     return recoveryErrorResponse(error, 'listar lotes')

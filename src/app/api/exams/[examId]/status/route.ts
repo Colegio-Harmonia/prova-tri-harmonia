@@ -11,6 +11,7 @@ import { isStaffSuperuser } from '@/lib/auth/roles'
 import { isSelfManagedActivity } from '@/lib/exams/activityWorkflow'
 import { SheetAssignmentsSnapshotError, snapshotSheetAssignments } from '@/lib/scan-sheets/sheetAssignments'
 import { enqueuePontuarProvaJob } from '@/lib/queue/enqueue'
+import { enqueueExpectedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
 
 const bodySchema = z.object({
   action: z.enum(['atribuir', 'confirmar_prova_parcial', 'iniciar_revisao', 'aprovar_prova', 'concluir_revisao', 'aprovar', 'marcar_impresso', 'marcar_aplicado', 'marcar_corrigido', 'finalizar_atividade', 'finalizar_atividade_parcial', 'marcar_atividade_aplicada']),
@@ -190,6 +191,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
         })
         .where(eq(generatedExams.id, examId))
 
+      if (exam.examKind === 'prova') {
+        await enqueueExpectedSolo(examId, payload, currentUser.id).catch(() => {
+          console.warn('[solo] falha ao enfileirar prova aprovada', { examId })
+        })
+      }
       return NextResponse.json({ ok: true, provaDocUrl: result.prova.url, gabaritoDocUrl: result.gabarito.url, mapaDocUrl: result.mapa.url })
     } catch (err) {
       console.error('[exams/status] erro ao finalizar/gerar documentos:', err)

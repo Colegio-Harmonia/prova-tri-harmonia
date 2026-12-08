@@ -1,3 +1,4 @@
+import { previewReplacementQuestion } from '@/lib/exams/previewReplacementQuestion'
 import { classifyExamQuestions } from '@/lib/exams/questionClassification'
 import { classifyImportedQuestionBloom } from '@/lib/exams/importedQuestionBloom'
 import { acervoIdentity } from '@/lib/exams/questionOrigin'
@@ -45,6 +46,7 @@ const bodySchema = z.object({
     strategy: z.enum(REPLACEMENT_STRATEGIES),
     excludedTopics: z.array(z.string().trim().min(3).max(120)).max(8).default([]),
   }).optional(),
+  previewOnly: z.boolean().optional().default(false),
   repairOnly: z.boolean().optional().default(false),
   sourcePreference: z.enum(['auto', 'acervo', 'ia']).optional().default('auto'),
 })
@@ -231,7 +233,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   const authResult = await authorizeExamAccess(examId, session.user.email)
   if ('error' in authResult) return authResult.error
   const { exam } = authResult
-  if (!EDITABLE_STATUSES.includes(exam.status)) {
+  if (!authResult.currentUser.active || exam.archivedAt) {
+    return NextResponse.json({ error: 'Prova indisponível para revisão.' }, { status: 403 })
+  }
+  if (!parsed.data.previewOnly && !EDITABLE_STATUSES.includes(exam.status)) {
     return NextResponse.json({ error: 'Só é possível trocar questões antes da prova ser aprovada.' }, { status: 409 })
   }
 
@@ -240,11 +245,20 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   if (index === -1) return NextResponse.json({ error: 'Questão não encontrada.' }, { status: 404 })
 
   const original = payload.questions[index]
-  if (original.source === 'enem_bank') {
+  const { previewOnly, sourcePreference } = parsed.data
+  const skillCodes = original.bnccCodes?.filter(code => code.trim()) ?? []
+  if (sourcePreference === 'acervo' && !skillCodes.length) {
+    return NextResponse.json({ error: 'A busca no banco exige uma habilidade BNCC na questão.' }, { status: 422 })
+  }
+  if (!previewOnly && original.source === 'enem_bank') {
     return NextResponse.json({ error: 'Questões reais do banco ENEM não são geradas por IA — troque a seleção na tela de geração da prova.' }, { status: 400 })
   }
 
   try {
+    if (previewOnly) {
+      const question = await previewReplacementQuestion(exam, payload, original, sourcePreference === 'acervo' ? 'acervo' : 'ia')
+      return NextResponse.json({ question })
+    }
     const curriculum = await getCurriculumForExam({
       segment: exam.segment,
       gradeYear: exam.gradeYear,

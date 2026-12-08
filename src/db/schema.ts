@@ -956,7 +956,7 @@ export const adaptedExams = pgTable('adapted_exams', {
 // worker nunca fazem UPDATE de status direto na tabela.
 // ---------------------------------------------------------------------------
 
-export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan'] as const
+export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan', 'classificar_solo_prova', 'classificar_solo_respostas'] as const
 export type GenerationJobType = (typeof GENERATION_JOB_TYPES)[number]
 
 // pendente -> gerando -> concluido | erro (com retry automático enquanto
@@ -1052,7 +1052,18 @@ export type RecoveryRoundStatus = (typeof RECOVERY_ROUND_STATUSES)[number]
 export const RECOVERY_STUDENT_STATUSES = ['planejado', 'gerando', 'gerada', 'sem_habilidades', 'removido'] as const
 export type RecoveryStudentStatus = (typeof RECOVERY_STUDENT_STATUSES)[number]
 
+export type RecoveryApprovalJob = {
+  id: string
+  requestedBy: number
+  attempts: number
+  runAt: string
+  state: 'pendente' | 'erro'
+  error?: string
+}
+
 export const recoveryRounds = pgTable('recovery_rounds', {
+  archivedAt: timestamp('archived_at'),
+  approvalJob: jsonb('approval_job').$type<RecoveryApprovalJob>(),
   id: serial('id').primaryKey(),
   classroomCourseId: text('classroom_course_id').notNull(),
   classLabel: text('class_label').notNull(),
@@ -1084,10 +1095,17 @@ export const recoveryRounds = pgTable('recovery_rounds', {
   statusIdx: index('recovery_rounds_status_idx').on(table.status),
 }))
 
-export type RecoverySkill = { code: string; description: string | null; masteryPercent: number | null; itemCount: number }
+/**
+ * smallSample: entrou com menos de 3 questões avaliadas (fallback quando o aluno não tem nenhuma fraca com amostra suficiente).
+ * missedBimester: não é habilidade, é o marcador "faltou à prova do bimestre" (todo o conteúdo do bimestre entra na recuperação).
+ * chapterRowIndex: não é habilidade, é um capítulo abaixo de 60% no diagnóstico por conteúdo (questões sem BNCC planejada).
+ */
+export type RecoverySkill = { code: string; description: string | null; masteryPercent: number | null; itemCount: number; smallSample?: boolean; missedBimester?: number; chapterRowIndex?: number }
 export type RecoveryContentPlanItem = { unitRowIndex: number; questionCount: number; priority: 'alta' | 'media' | 'baixa'; visualAid: 'auto' | 'obrigatorio' | 'sem_imagem' }
 
 export const recoveryStudents = pgTable('recovery_students', {
+  normalReviewHash: text('normal_review_hash'),
+  aeeAdaptation: jsonb('aee_adaptation').$type<import('@/lib/recovery/aeeState').RecoveryAeeState>(),
   id: serial('id').primaryKey(),
   roundId: integer('round_id').references(() => recoveryRounds.id, { onDelete: 'cascade' }).notNull(),
   classroomStudentId: text('classroom_student_id').notNull(),

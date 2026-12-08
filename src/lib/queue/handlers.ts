@@ -58,6 +58,18 @@ export async function executeJob(job: ClaimedJob): Promise<JobExecutionResult> {
       return executeAdaptarProva(job)
     case 'pontuar_prova':
       return executePontuarProva(job)
+    case 'classificar_solo_prova':
+    case 'classificar_solo_respostas': {
+      const [{ runSoloAutomation }, { soloJobPayloadSchema }] = await Promise.all([
+        import('@/lib/pedagogical/soloAutomationJob'),
+        import('@/lib/pedagogical/soloAutomationPolicy'),
+      ])
+      const payload = soloJobPayloadSchema.parse(job.payload)
+      if ((job.jobType === 'classificar_solo_respostas') !== Boolean(payload.correctionId)) {
+        throw new Error('Escopo inválido para a classificação SOLO.')
+      }
+      return { resultRef: await runSoloAutomation(payload), label: 'Classificação automática SOLO', notifyRequester: false }
+    }
     case 'transcrever_scan':
       return executeTranscreverScan(job)
     case 'processar_scan':
