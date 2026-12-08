@@ -661,6 +661,8 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
         <SheetAssignmentsPanel
           examId={examId}
           classroomCourseId={exam.classroomCourseId}
+          examSubject={exam.subject}
+          examGradeYear={exam.gradeYear}
           onCourseLinked={load}
         />
       )}
