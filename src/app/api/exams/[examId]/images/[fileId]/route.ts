@@ -1,3 +1,9 @@
+import { and, eq } from 'drizzle-orm'
+import { db } from '@/db/client'
+import { recoveryRounds, recoveryStudents } from '@/db/schema'
+import { isStaffSuperuser } from '@/lib/auth/roles'
+import { pendingRecoveryProposals } from '@/lib/recovery/aeeState'
+import { sourceFingerprint } from '@/lib/recovery/aeeService'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth/auth'
 import { getDriveClient } from '@/lib/docs/driveClient'
@@ -28,7 +34,19 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ examId: 
   const imageBelongsToExam = payload.questions.some((question) =>
     question.image?.driveFileId === fileId
     || (question.alternatives ?? []).some((alternative) => alternative.image?.driveFileId === fileId))
-  if (!imageBelongsToExam) return NextResponse.json({ error: 'Imagem não pertence a esta prova.' }, { status: 404 })
+  let imageBelongsToAdaptation = false
+  if (!imageBelongsToExam && access.exam.examKind === 'recuperacao' && access.currentUser.active) {
+    const [student] = await db.select({ aeeAdaptation: recoveryStudents.aeeAdaptation, owner: recoveryRounds.createdBy })
+      .from(recoveryStudents).innerJoin(recoveryRounds, eq(recoveryStudents.roundId, recoveryRounds.id))
+      .where(and(eq(recoveryStudents.examId, examId), eq(recoveryStudents.status, 'gerada'))).limit(1)
+    const adaptation = student?.aeeAdaptation
+    if (adaptation?.source === sourceFingerprint(payload) &&
+        (student?.owner === access.currentUser.id || isStaffSuperuser(access.currentUser.role))) {
+      imageBelongsToAdaptation = adaptation.items.some(item => item.question.image?.driveFileId === fileId) ||
+        pendingRecoveryProposals(adaptation).some(item => item.question.image?.driveFileId === fileId)
+    }
+  }
+  if (!imageBelongsToExam && !imageBelongsToAdaptation) return NextResponse.json({ error: 'Imagem não pertence a esta prova.' }, { status: 404 })
 
   try {
     const drive = getDriveClient()

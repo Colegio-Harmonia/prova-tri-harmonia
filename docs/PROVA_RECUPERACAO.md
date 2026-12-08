@@ -9,7 +9,7 @@ proficiência, e as provas saem numa fila de impressão por sala.
 | Tema | Decisão |
 |---|---|
 | Período | O professor escolhe: um bimestre, um semestre (1º = bimestres 1-2, 2º = 3-4; o colégio é semestral, ajuste de 18/11/2026, migration 0058) ou o ano todo. |
-| Habilidades que entram | Só "em desenvolvimento": aproveitamento **abaixo de 60%** com pelo menos 3 questões avaliadas. Habilidade com menos de 3 questões ("evidência insuficiente") fica fora e aparece como aviso. |
+| Habilidades que entram | Só "em desenvolvimento": aproveitamento **abaixo de 60%** com pelo menos 3 questões avaliadas. Habilidade com menos de 3 questões ("evidência insuficiente") fica fora e aparece como aviso — **exceto** quando o aluno não tem nenhuma fraca com amostra suficiente (ex.: uma prova só corrigida no período): aí entram as de amostra pequena abaixo de 60%, marcadas `smallSample` e com `*` na tela (26/11/2026, lote 7). |
 | Revisão | Em lote: o professor revisa as provas da turma e envia; a coordenação/direção aprova o lote inteiro. |
 | Impressão | Um PDF por sala com as provas de todos os alunos, em ordem alfabética, e outro com os gabaritos. |
 
@@ -127,6 +127,50 @@ número ímpar de páginas), para impressão frente e verso.
 - A fila mostra "Recuperação · <disciplina>" para esses jobs.
 - (Resolvido no mesmo dia) objetivas × descritivas: o lote ganhou a
   Composição da Gerar prova (0059).
+
+## Painel da recuperação (01/12/2026)
+
+Pedido do Eduardo: tela de pouso de `/recuperacao` com o quadro geral — quantos
+alunos, quais salas, quais disciplinas e quantos são do AEE (hipótese dele: a
+maior parte das recuperações é de alunos do AEE). Lotes e Fila de impressão
+continuam como abas; a aba fica na URL (`?aba=lotes`).
+
+- Arquivos: `RecoveryDashboard.tsx` (tela), `RecuperacaoHome.tsx` (aba
+  "Painel"), `/api/recovery/dashboard` (rota), `recoveryDashboard.ts`
+  (carga), `recoveryDashboardModel.ts` (regras puras + testes).
+- Quem vê: professor, coordenação e direção — números do colégio inteiro, sem
+  nome, e-mail nem id do Classroom na resposta. Filtros da barra de cima são
+  aplicados no navegador.
+- Unidades: aluno distinto; recuperação = aluno × disciplina ("Português" e
+  "Língua Portuguesa" juntos). Fora da conta: removidos e "sem habilidades".
+- AEE: prova adaptada em qualquer lote, senão situação do Harmohub
+  (`consultarSituacoesAee`); falha do Harmohub aparece como "A verificar".
+- Sala: letra no nome do lote; senão a do mesmo aluno em outro lote; senão a
+  das turmas das provas regulares dele (curso cujo nome de lote traz a letra).
+  Série sem letra em lugar nenhum = turma única.
+- Filtros da barra de cima (as três abas): Ano letivo abre no ano mais recente
+  com lote; Bimestre = só os lotes daquele bimestre; Semestre = lotes do
+  semestre + os dos bimestres dele (`matchesRecoveryPeriod`). O card
+  "Comparativo ano a ano" põe o mesmo período lado a lado em cada ano letivo
+  (ex.: 2º semestre de 2026 × 2º semestre de 2027 — pedido do Eduardo, que não
+  tem dados do 1º semestre de 2026): o período vem do filtro de
+  bimestre/semestre ou, sem filtro, é o semestre do lote mais recente; o filtro
+  de ano não se aplica ao card (o ano filtrado fica destacado).
+- **Ao montar uma imagem nova do web, incluir esses arquivos**: patch sobre a
+  `recovery-pdf-loading-v1` em
+  `/home/eduardo/backups/recup-painel-20261201/recup-painel-20261201-v3.patch`.
+- Publicado em 01/12/2026 só no `web`: imagem `prova-tri:recup-painel-20261201`
+  (15:34), `prova-tri:recup-painel-20261201-v2` (filtros de
+  ano/bimestre/semestre) e `prova-tri:recup-painel-20261201-v3` (comparativo
+  ano a ano). Fonte: o `src` da
+  `recovery-pdf-loading-v1` + o patch. Voltar: trocar a linha `image:` do
+  serviço `web` no `docker-compose.yml` para `prova-tri:recovery-pdf-loading-v1`
+  (sem painel), `prova-tri:recup-painel-20261201` (painel sem os filtros novos)
+  ou `prova-tri:recup-painel-20261201-v2` (comparativo antigo, por período) e
+  rodar
+  `docker compose --env-file .env.local up -d --no-build --no-deps web`.
+  Cópias anteriores do compose em `/home/eduardo/backups/pre-recup-painel-20261201/`.
+  Sem migration.
 
 ## Publicação e rollback
 

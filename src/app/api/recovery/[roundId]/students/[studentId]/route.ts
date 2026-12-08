@@ -1,18 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getRound, regenerateStudent, removeStudent, updateStudentPlan } from '@/lib/recovery/recoveryService'
+import { archivePublishedRecoveryExam, getRound, regenerateStudent, removeStudent, updateStudentPlan } from '@/lib/recovery/recoveryService'
 import { parseId, recoveryErrorResponse, recoveryViewer } from '@/lib/recovery/routeHelpers'
 
 type Params = { params: Promise<{ roundId: string; studentId: string }> }
 
-// Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual.
-export async function POST(_req: Request, { params }: Params) {
+// Volta o aluno para a Conferência (matriz editável) e arquiva a prova atual;
+// aluno "sem habilidades" é diagnosticado de novo.
+export async function POST(req: Request, { params }: Params) {
   const access = await recoveryViewer()
   if ('error' in access) return access.error
   try {
     const { roundId, studentId } = await params
     const round = await getRound(parseId(roundId), access.viewer)
-    await regenerateStudent(round, parseId(studentId))
+    const body = await req.text()
+    if (body.trim()) {
+      const parsed = z.object({ action: z.literal('substituir_publicada'), examId: z.number().int().positive() }).safeParse(
+        await Promise.resolve().then(() => JSON.parse(body)).catch(() => null),
+      )
+      if (!parsed.success) return NextResponse.json({ error: 'Pedido de substituição inválido.' }, { status: 400 })
+      await archivePublishedRecoveryExam(round, parseId(studentId), parsed.data.examId, access.viewer)
+    } else {
+      await regenerateStudent(round, parseId(studentId), access.viewer)
+    }
     return NextResponse.json({ ok: true })
   } catch (error) {
     return recoveryErrorResponse(error, 'regenerar prova')

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { generatedExams, examCorrections, users } from '@/db/schema'
+import { examCorrections } from '@/db/schema'
 import { auth } from '@/auth/auth'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import type { CorrectionAnswer } from '@/types/correction'
 import { suggestGrade } from '@/lib/gemini/gradeSuggestion'
-import { isStaffSuperuser } from '@/lib/auth/roles'
+import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { findDiscursiveWithoutReferenceAnswer, referenceAnswerMissingMessage } from '@/lib/exams/referenceAnswer'
 import { aiFailureResponse } from '@/lib/ai/routeFailure'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
@@ -44,16 +44,9 @@ export async function POST(
   const correctionId = Number(params.correctionId)
   if (!Number.isFinite(examId) || !Number.isFinite(correctionId)) return NextResponse.json({ error: 'ID inválido' }, { status: 400 })
 
-  const currentUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) })
-  if (!currentUser) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 401 })
-
-  const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, examId) })
-  if (!exam) return NextResponse.json({ error: 'Prova não encontrada' }, { status: 404 })
-
-  const isCoordenacao = isStaffSuperuser(currentUser.role)
-  if (!isCoordenacao && exam.assignedTo !== currentUser.id) {
-    return NextResponse.json({ error: 'Você não tem permissão pra corrigir essa prova.' }, { status: 403 })
-  }
+  const access = await loadExamAndAuthorize(examId, session.user.email)
+  if ('error' in access) return access.error
+  const { exam } = access
 
   const correction = await db.query.examCorrections.findFirst({ where: eq(examCorrections.id, correctionId) })
   if (!correction || correction.examId !== examId) return NextResponse.json({ error: 'Correção não encontrada' }, { status: 404 })

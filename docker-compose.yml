@@ -53,6 +53,10 @@ services:
 
   web:
     <<: *app-common
+    image: prova-tri:recuperacao-emissor-v1
+    env_file:
+      - .env.local
+      - /home/eduardo/prova-tri-secrets/recovery-aee.env
     container_name: prova-tri-web
     ports:
       - '3010:3010'
@@ -72,6 +76,34 @@ services:
     command: npm run worker
     mem_limit: 768m
     cpus: 1.5
+
+  recovery-approval:
+    <<: *app-common
+    image: prova-tri:recovery-approval-queue-v1
+    command: ./node_modules/.bin/tsx scripts/recovery-approval-worker.ts
+    mem_limit: 768m
+    cpus: 0.75
+    stop_grace_period: 5m
+
+  recovery-aee:
+    <<: *app-common
+    image: prova-tri:recovery-approved-inclusion-v2
+    env_file:
+      - .env.local
+      - /home/eduardo/prova-tri-secrets/recovery-aee.env
+    command: ./node_modules/.bin/tsx scripts/recovery-aee-worker.ts
+    mem_limit: 512m
+    cpus: 0.75
+
+  solo-worker:
+    <<: *app-common
+    container_name: prova-tri-solo-worker
+    command: npm run worker
+    environment:
+      <<: *app-environment
+      SOLO_WORKER_ONLY: '1'
+    mem_limit: 768m
+    cpus: 1.0
 
   # OMR/QR é CPU-bound e não pode disputar o único worker de geração.
   # Duas instâncias leem provas diferentes em paralelo; a fila limita uma

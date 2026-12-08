@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { examCorrections } from '@/db/schema'
-import { loadExamAndAuthorize, CORRECTABLE_STATUSES } from '@/lib/corrections/authorize'
+import { loadExamAndAuthorize, canCorrectExam } from '@/lib/corrections/authorize'
 import { updateExamCorrectionStatus } from '@/lib/corrections/updateExamCorrectionStatus'
 
 const bodySchema = z.object({
@@ -25,7 +25,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ examId:
 
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error
-  if (!CORRECTABLE_STATUSES.includes(access.exam.status)) {
+  if (!canCorrectExam(access.exam)) {
     return NextResponse.json({ error: 'A presença só pode ser alterada depois que a prova foi aplicada.' }, { status: 409 })
   }
 
