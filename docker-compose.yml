@@ -53,10 +53,10 @@ services:
 
   web:
     <<: *app-common
-    image: prova-tri:recuperacao-emissor-v1
     env_file:
       - .env.local
-      - /home/eduardo/prova-tri-secrets/recovery-aee.env
+      - path: ${PROVA_TRI_RECOVERY_ENV_FILE:-./recovery-aee.env}
+        required: false
     container_name: prova-tri-web
     ports:
       - '3010:3010'
@@ -79,7 +79,6 @@ services:
 
   recovery-approval:
     <<: *app-common
-    image: prova-tri:recovery-approval-queue-v1
     command: ./node_modules/.bin/tsx scripts/recovery-approval-worker.ts
     mem_limit: 768m
     cpus: 0.75
@@ -87,10 +86,10 @@ services:
 
   recovery-aee:
     <<: *app-common
-    image: prova-tri:recovery-approved-inclusion-v2
     env_file:
       - .env.local
-      - /home/eduardo/prova-tri-secrets/recovery-aee.env
+      - path: ${PROVA_TRI_RECOVERY_ENV_FILE:-./recovery-aee.env}
+        required: false
     command: ./node_modules/.bin/tsx scripts/recovery-aee-worker.ts
     mem_limit: 512m
     cpus: 0.75
