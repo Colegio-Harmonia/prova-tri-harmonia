@@ -23,6 +23,8 @@ x-app-common: &app-common
       condition: service_healthy
   volumes:
     - ${SCAN_STAGING_DIR:?Defina SCAN_STAGING_DIR em .env.local}:${SCAN_STAGING_DIR:?Defina SCAN_STAGING_DIR em .env.local}
+    # Redações escaneadas: privadas, fora do public/, e precisam sobreviver à recriação do container.
+    - ${ESSAY_SCAN_DIR:?Defina ESSAY_SCAN_DIR em .env.local}:${ESSAY_SCAN_DIR:?Defina ESSAY_SCAN_DIR em .env.local}
     - ${GOOGLE_SERVICE_ACCOUNT_KEY_PATH:?Defina GOOGLE_SERVICE_ACCOUNT_KEY_PATH em .env.local}:${GOOGLE_SERVICE_ACCOUNT_KEY_PATH:?Defina GOOGLE_SERVICE_ACCOUNT_KEY_PATH em .env.local}:ro
     - ${GOOGLE_CHAT_SERVICE_ACCOUNT_KEY_PATH:?Defina GOOGLE_CHAT_SERVICE_ACCOUNT_KEY_PATH em .env.local}:${GOOGLE_CHAT_SERVICE_ACCOUNT_KEY_PATH:?Defina GOOGLE_CHAT_SERVICE_ACCOUNT_KEY_PATH em .env.local}:ro
   stop_grace_period: 2m
@@ -76,6 +78,14 @@ services:
     command: npm run worker
     mem_limit: 768m
     cpus: 1.5
+
+  # Redação: transcrição/análise ("Processar turma") e devolutiva em PDF.
+  # Fila própria para uma turma inteira não segurar a geração de provas.
+  essay-worker:
+    <<: *app-common
+    command: npm run worker:essays
+    mem_limit: 768m
+    cpus: 1.0
 
   recovery-approval:
     <<: *app-common

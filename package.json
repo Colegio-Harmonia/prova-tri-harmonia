@@ -44,6 +44,7 @@
     "worker": "tsx scripts/generation-worker.ts",
     "worker:scan-processing": "tsx scripts/scan-processing-worker.ts",
     "worker:scan-transcription": "tsx scripts/scan-transcription-worker.ts",
+    "worker:essays": "tsx scripts/essay-worker.ts",
     "scan:reprocess": "tsx scripts/reprocess-scan-uploads.ts",
     "scan:reconcile": "tsx scripts/reconcile-scan-transcriptions.ts",
     "import-enem": "tsx scripts/import-enem.ts",

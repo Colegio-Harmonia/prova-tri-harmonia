@@ -1,4 +1,6 @@
 import { acervoIdentity, questionContentKey } from '@/lib/exams/questionOrigin'
+import { processSubmissionJob, processarRedacaoJobPayloadSchema } from '@/lib/essays/essayProcessing'
+import { prepararDevolutivaJobPayloadSchema, runFeedbackPrepJob } from '@/lib/essays/essayFeedbackPrep'
 import { eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { adaptedExams, generatedExams, generationJobs, type AdaptationProfileId } from '@/db/schema'
@@ -74,6 +76,10 @@ export async function executeJob(job: ClaimedJob): Promise<JobExecutionResult> {
       return executeTranscreverScan(job)
     case 'processar_scan':
       return executeProcessarScan(job)
+    case 'processar_redacao':
+      return executeProcessarRedacao(job)
+    case 'preparar_devolutiva':
+      return executePrepararDevolutiva(job)
     default:
       throw new Error(`Tipo de job ainda sem handler implementado: ${job.jobType}`)
   }
@@ -452,6 +458,20 @@ async function executePontuarProva(job: ClaimedJob): Promise<JobExecutionResult>
     label: `Pontuação da prova #${parsed.data.examId} (${result.method}, ${result.scored} correção(ões))`,
     notifyRequester: false,
   }
+}
+
+async function executeProcessarRedacao(job: ClaimedJob): Promise<JobExecutionResult> {
+  const parsed = processarRedacaoJobPayloadSchema.safeParse(job.payload)
+  if (!parsed.success) throw new Error(`Payload do job inválido: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`)
+  const result = await processSubmissionJob(parsed.data, job.requestedBy)
+  return { resultRef: { ...parsed.data, ...result }, label: `Redação #${parsed.data.submissionId} (proposta #${parsed.data.promptId})`, notifyRequester: false }
+}
+
+async function executePrepararDevolutiva(job: ClaimedJob): Promise<JobExecutionResult> {
+  const parsed = prepararDevolutivaJobPayloadSchema.safeParse(job.payload)
+  if (!parsed.success) throw new Error(`Payload do job inválido: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`)
+  const result = await runFeedbackPrepJob(parsed.data, job.requestedBy)
+  return { resultRef: { ...parsed.data, ...result }, label: `Devolutiva da redação #${parsed.data.submissionId}`, notifyRequester: false }
 }
 
 async function executeTranscreverScan(job: ClaimedJob): Promise<JobExecutionResult> {

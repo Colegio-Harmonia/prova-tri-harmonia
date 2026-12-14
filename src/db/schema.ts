@@ -956,7 +956,7 @@ export const adaptedExams = pgTable('adapted_exams', {
 // worker nunca fazem UPDATE de status direto na tabela.
 // ---------------------------------------------------------------------------
 
-export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan', 'classificar_solo_prova', 'classificar_solo_respostas'] as const
+export const GENERATION_JOB_TYPES = ['gerar_prova', 'gerar_imagens_prova', 'adicionar_questao', 'gerar_reforco_enem', 'gerar_atividade', 'adaptar_prova', 'pontuar_prova', 'transcrever_scan', 'processar_scan', 'classificar_solo_prova', 'classificar_solo_respostas', 'processar_redacao', 'preparar_devolutiva'] as const
 export type GenerationJobType = (typeof GENERATION_JOB_TYPES)[number]
 
 // pendente -> gerando -> concluido | erro (com retry automático enquanto
@@ -1126,4 +1126,83 @@ export const recoveryStudents = pgTable('recovery_students', {
   roundStudentUnique: uniqueIndex('recovery_students_round_student_unique').on(table.roundId, table.classroomStudentId),
   examIdx: index('recovery_students_exam_idx').on(table.examId),
   jobIdx: index('recovery_students_job_idx').on(table.jobId),
+}))
+
+// Redação (migration 0060): proposta salva e folha de escrita por aluno.
+// Separadas das provas de propósito: nenhum fluxo de prova lê estas tabelas.
+export const ESSAY_PROMPT_STATUSES = ['pronta', 'emitida'] as const
+export const essayPrompts = pgTable('essay_prompts', {
+  id: serial('id').primaryKey(),
+  academicYear: integer('academic_year').notNull(),
+  segment: text('segment', { enum: ['anos-finais', 'ensino-medio'] }).notNull(),
+  gradeYear: integer('grade_year').notNull(),
+  bimester: smallint('bimester').notNull(),
+  genre: text('genre').notNull(),
+  draft: jsonb('draft').notNull(),
+  // Última revisão do agente, com o hash do draft revisado.
+  review: jsonb('review'),
+  status: text('status', { enum: ESSAY_PROMPT_STATUSES }).notNull().default('pronta'),
+  classroomCourseId: text('classroom_course_id'),
+  courseName: text('course_name'),
+  // Atividade do Classroom criada no primeiro lançamento de notas (migration 0063).
+  classroomCourseWorkId: text('classroom_course_work_id'),
+  createdBy: integer('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  createdByIdx: index('essay_prompts_created_by_idx').on(table.createdBy, table.createdAt),
+}))
+
+export const essaySheets = pgTable('essay_sheets', {
+  id: serial('id').primaryKey(),
+  essayPromptId: integer('essay_prompt_id').references(() => essayPrompts.id, { onDelete: 'cascade' }).notNull(),
+  classroomStudentId: text('classroom_student_id').notNull(),
+  studentNameSnapshot: text('student_name_snapshot').notNull(),
+  studentEmailSnapshot: text('student_email_snapshot'),
+  publicId: text('public_id').notNull(),
+  tokenDigest: text('token_digest'),
+  layoutVersion: text('layout_version').notNull().default('PTR1R'),
+  status: text('status', { enum: SHEET_ASSIGNMENT_STATUSES }).notNull().default('pronta'),
+  issuedBy: integer('issued_by').references(() => users.id).notNull(),
+  emittedAt: timestamp('emitted_at'),
+  emittedBy: integer('emitted_by').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  publicIdUnique: uniqueIndex('essay_sheets_public_id_unique').on(table.publicId),
+  tokenDigestUnique: uniqueIndex('essay_sheets_token_digest_unique').on(table.tokenDigest),
+  activeStudentUnique: uniqueIndex('essay_sheets_active_student_unique')
+    .on(table.essayPromptId, table.classroomStudentId)
+    .where(sql`${table.status} IN ('pronta', 'emitida')`),
+}))
+
+// Redação escaneada (migration 0061): uma por folha emitida. A imagem fica em
+// diretório privado do servidor (ESSAY_SCAN_DIR); aqui só a chave e o hash.
+export const ESSAY_SUBMISSION_STATUSES = ['importada', 'transcrita', 'analisada', 'aprovada'] as const
+export const essaySubmissions = pgTable('essay_submissions', {
+  id: serial('id').primaryKey(),
+  essaySheetId: integer('essay_sheet_id').references(() => essaySheets.id, { onDelete: 'cascade' }).notNull(),
+  essayPromptId: integer('essay_prompt_id').references(() => essayPrompts.id, { onDelete: 'cascade' }).notNull(),
+  imageKey: text('image_key').notNull(),
+  imageSha256: text('image_sha256').notNull(),
+  qualityScore: real('quality_score'),
+  markersFound: boolean('markers_found').notNull().default(false),
+  status: text('status', { enum: ESSAY_SUBMISSION_STATUSES }).notNull().default('importada'),
+  transcription: jsonb('transcription'),
+  analysis: jsonb('analysis'),
+  teacherReview: jsonb('teacher_review'),
+  finalGrade: real('final_grade'),
+  gradeReturnedAt: timestamp('grade_returned_at'),
+  // Devolutiva no Drive da escola, compartilhada só com o aluno (migration 0064).
+  feedbackDriveFileId: text('feedback_drive_file_id'),
+  feedbackAttachedAt: timestamp('feedback_attached_at'),
+  feedbackMaterialId: text('feedback_material_id'),
+  feedbackPreparedAt: timestamp('feedback_prepared_at'),
+  importedBy: integer('imported_by').references(() => users.id).notNull(),
+  approvedBy: integer('approved_by').references(() => users.id),
+  approvedAt: timestamp('approved_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  sheetUnique: uniqueIndex('essay_submissions_sheet_unique').on(table.essaySheetId),
+  promptIdx: index('essay_submissions_prompt_idx').on(table.essayPromptId, table.status),
 }))

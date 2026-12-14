@@ -1,0 +1,1342 @@
+{
+ "source": "prova-tri produção, curriculum_plans 2026, última versão aprovada/encerrada, extraído em 2026-11-23",
+ "units": [
+  {
+   "segment": "anos-finais",
+   "gradeYear": 6,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 0,
+   "unitTitle": "7. De quadro em quadro",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP28",
+    "EF69LP05",
+    "EF69LP07",
+    "EF06LP04",
+    "EF67LP38",
+    "EF06LP05",
+    "EF06LP11",
+    "EF69LP53"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 6,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 1,
+   "unitTitle": "8. Para convencer e persuadir",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP08",
+    "EF69LP02",
+    "EF69LP04",
+    "EF67LP13",
+    "EF06LP04",
+    "EF67LP35",
+    "EF06LP05",
+    "EF69LP17",
+    "EF67LP32",
+    "EF67LP23"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 6,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 2,
+   "unitTitle": "9. O consumidor atento",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP17",
+    "EF67LP18",
+    "EF67LP38",
+    "EF69LP03",
+    "EF67LP16",
+    "EF67LP19",
+    "EF69LP22",
+    "EF06LP04",
+    "EF06LP05",
+    "EF67LP23"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 6,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 0,
+   "unitTitle": "10. Desvendando os fatos ",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF06LP02",
+    "EF67LP04",
+    "EF67LP07",
+    "EF67LP08",
+    "EF67LP05",
+    "EF67LP06",
+    "EF69LP33",
+    "EF69LP36",
+    "EF06LP06",
+    "EF67LP23"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 6,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 1,
+   "unitTitle": "11. Instrução e ficção ",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP28",
+    "EF69LP20",
+    "EF69LP23",
+    "EF69LP51",
+    "EF06LP08",
+    "EF06LP09",
+    "EF06LP06",
+    "EF67LP23"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 6,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 2,
+   "unitTitle": "12. Versatilidade poética",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP28",
+    "EF69LP48",
+    "EF69LP44",
+    "EF67LP38",
+    "EF69LP54",
+    "EF67LP20",
+    "EF67LP31",
+    "EF67LP21",
+    "EF06LP07",
+    "EF67LP23"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 7,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 0,
+   "unitTitle": "7. Sabedoria ancestral",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP28",
+    "EF69LP44",
+    "EF69LP47",
+    "EF69LP51",
+    "EF67LP33",
+    "EF67LP37",
+    "EF07LP05",
+    "EF69LP56",
+    "EF69LP38",
+    "EF69LP46"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 7,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 1,
+   "unitTitle": "8. Tradição oral",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP28",
+    "EF69LP44",
+    "EF69LP47",
+    "EF67LP30",
+    "EF67LP32",
+    "EF67LP33",
+    "EF69LP56",
+    "EF07LP05",
+    "EF07LP12",
+    "EF07LP13",
+    "EF69LP53"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 7,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 2,
+   "unitTitle": "9. Versos nossos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP27",
+    "EF67LP28",
+    "EF69LP44",
+    "EF69LP48",
+    "EF67LP31",
+    "EF67LP38",
+    "EF69LP55",
+    "EF69LP53",
+    "EF69LP46"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 7,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 0,
+   "unitTitle": "10. Ciência em foco",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP15",
+    "EF69LP32",
+    "EF67LP09",
+    "EF67LP10",
+    "EF69LP06",
+    "EF69LP08",
+    "EF67LP32",
+    "EF07LP06",
+    "EF69LP10"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 7,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 1,
+   "unitTitle": "11. Ler, entender, resumir",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP34",
+    "EF67LP22",
+    "EF67LP25",
+    "EF69LP56",
+    "EF07LP04",
+    "EF07LP11",
+    "EF07LP14",
+    "EF69LP40"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 7,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 2,
+   "unitTitle": "12. Imagens que informam",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP29",
+    "EF69LP33",
+    "EF69LP36",
+    "EF69LP42",
+    "EF07LP09",
+    "EF07LP08",
+    "EF69LP38"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 0,
+   "unitTitle": "5. De tudo o que falta — 1. Procura-se um lar",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF89LP20",
+    "EF89LP17",
+    "EF69LP07",
+    "EF69LP13",
+    "EF69LP29",
+    "EF08LP02",
+    "EF08LP10",
+    "EF69LP22",
+    "EF69LP32",
+    "EF69LP33",
+    "EF89LP23",
+    "EF69LP24",
+    "EF08LP04",
+    "EF89LP19"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 1,
+   "unitTitle": "5. De tudo o que falta — 2. Realidade fantástica",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF08LP04",
+    "EF08LP06",
+    "EF67LP28",
+    "EF67LP30",
+    "EF69LP15",
+    "EF08LP01",
+    "EF89LP33",
+    "EF89LP27",
+    "EF08LP07",
+    "EF89LP35"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 2,
+   "unitTitle": "6. Realidades ou ilusões? — 1. Realidades superadas",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP49",
+    "EF69LP50",
+    "EF08LP04",
+    "EF08LP10",
+    "EF89LP05",
+    "EF89LP33",
+    "EF89LP27",
+    "EF69LP51",
+    "EF69LP12",
+    "EF69LP32",
+    "EF69LP46"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 3,
+   "unitTitle": "6. Realidades ou ilusões? — 2. Realidades rotuladas",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP02",
+    "EF08LP08",
+    "EF89LP09",
+    "EF89LP12",
+    "EF69LP15",
+    "EF89LP27",
+    "EF08LP04"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 4,
+   "unitTitle": "6. Realidades ou ilusões? — 3. Realidades exclusivas",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP02",
+    "EF69LP17",
+    "EF89LP21",
+    "EF69LP15",
+    "EF89LP27",
+    "EF89LP07",
+    "EF89LP03",
+    "EF89LP08",
+    "EF08LP04"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 0,
+   "unitTitle": "7. Sentimentos e sonhos — 1. Espaço dos sonhos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF67LP28",
+    "EF67LP31",
+    "EF09LP05",
+    "EF89LP33",
+    "EF89LP36"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 1,
+   "unitTitle": "7. Sentimentos e sonhos — 2. Sentimentos concretos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP06",
+    "EF69LP10",
+    "EF08LP01",
+    "EF08LP04",
+    "EF08LP09",
+    "EF89LP01",
+    "EF89LP22"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 2,
+   "unitTitle": "8. Realização e consequências — 1. Aprendendo a agir",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP06",
+    "EF69LP10",
+    "EF69LP44",
+    "EF69LP45",
+    "EF69LP46"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 3,
+   "unitTitle": "8. Realização e consequências — 2. Servindo produtos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP04",
+    "EF08LP04",
+    "EF89LP07",
+    "EF89LP11"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 8,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 4,
+   "unitTitle": "8. Realização e consequências — 3. Produzindo serviços",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP04",
+    "EF89LP07",
+    "EF89LP11",
+    "EF89LP37"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 0,
+   "unitTitle": "6. Arte e valor — 1. Mercado das artes",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP03",
+    "EF69LP16",
+    "EF89LP03",
+    "EF89LP04",
+    "EF69LP06",
+    "EF69LP07",
+    "EF69LP56",
+    "EF67LP33"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 1,
+   "unitTitle": "6. Arte e valor — 2. Valores intangíveis",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP02",
+    "EF69LP21",
+    "EF69LP22",
+    "EF69LP27",
+    "EF89LP14",
+    "EF89LP19",
+    "EF09LP08"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 2,
+   "unitTitle": "7. Criatividade — 1. Fábrica de ideias",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP29",
+    "EF69LP33",
+    "EF69LP34",
+    "EF09LP08",
+    "EF69LP07",
+    "EF08LP04"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 3,
+   "unitTitle": "7. Criatividade — 2. O que se vê por aí",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP15",
+    "EF69LP21",
+    "EF89LP03",
+    "EF89LP12",
+    "EF89LP27",
+    "EF89LP26",
+    "EF89LP06",
+    "EF89LP28",
+    "EF09LP08"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 3,
+   "unitPosition": 4,
+   "unitTitle": "7. Criatividade — 3. Cultura popular",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP08",
+    "EF69LP50",
+    "EF69LP51",
+    "EF69LP52",
+    "EF69LP34",
+    "EF69LP44",
+    "EF69LP46",
+    "EF69LP53",
+    "EF89LP32",
+    "EF89LP34",
+    "EF69LP56"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 0,
+   "unitTitle": "8. Palavras – universo de possibilidades — 1. Ler é um prazer?",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP11",
+    "EF69LP13",
+    "EF69LP15",
+    "EF69LP16",
+    "EF69LP32",
+    "EF69LP39",
+    "EF08LP04",
+    "EF89LP08",
+    "EF89LP09",
+    "EF89LP12",
+    "EF89LP13",
+    "EF89LP24",
+    "EF89LP27"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 1,
+   "unitTitle": "8. Palavras – universo de possibilidades — 2. O poder das palavras",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP29",
+    "EF69LP31",
+    "EF69LP32",
+    "EF69LP35",
+    "EF69LP36",
+    "EF69LP42",
+    "EF69LP43",
+    "EF69LP55",
+    "EF69LP56",
+    "EF08LP04",
+    "EF89LP29",
+    "EF09LP07"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 2,
+   "unitTitle": "9. A letra e o papel — 1. O mercado das letras",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP03",
+    "EF69LP06",
+    "EF69LP07",
+    "EF69LP10",
+    "EF69LP11",
+    "EF69LP13",
+    "EF69LP15",
+    "EF69LP16",
+    "EF69LP37",
+    "EF69LP39",
+    "EF69LP56",
+    "EF08LP04",
+    "EF89LP08",
+    "EF89LP09",
+    "EF89LP12",
+    "EF89LP13",
+    "EF89LP27",
+    "EF89LP30",
+    "EF09LP04"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 3,
+   "unitTitle": "9. A letra e o papel — 2. Leitura e leitores",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP46",
+    "EF69LP47",
+    "EF69LP49",
+    "EF69LP51",
+    "EF89LP32",
+    "EF89LP33",
+    "EF89LP35",
+    "EF69LP56",
+    "EF08LP04"
+   ]
+  },
+  {
+   "segment": "anos-finais",
+   "gradeYear": 9,
+   "subject": "Português",
+   "bimester": 4,
+   "unitPosition": 4,
+   "unitTitle": "9. A letra e o papel — 3. O futuro da leitura",
+   "enemSkills": null,
+   "skillCodes": [
+    "EF69LP07",
+    "EF69LP34",
+    "EF69LP44",
+    "EF69LP49",
+    "EF69LP55",
+    "EF69LP56",
+    "EF08LP04",
+    "EF89LP28",
+    "EF89LP33",
+    "EF09LP04",
+    "EF09LP10"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 0,
+   "unitTitle": "O texto jornalístico",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP01",
+    "EM13LP15",
+    "EM13LP16",
+    "EM13LP18",
+    "EM13LP40"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 1,
+   "unitTitle": "Os textos em diálogo: a intertextualidade",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP03",
+    "EM13LP04",
+    "EM13LP06",
+    "EM13LP07",
+    "EM13LP08"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 2,
+   "unitTitle": "Releituras: uma forma de intertextualidade",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LGG104",
+    "EM13LP30",
+    "EM13LP46",
+    "EM13LP49",
+    "EM13LP50"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 3,
+   "unitTitle": "Tipos de intertextualidade",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LGG104",
+    "EM13LP04",
+    "EM13LP06",
+    "EM13LP07",
+    "EM13LP08"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 4,
+   "unitTitle": "A reescritura como estratégia de leitura",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP29",
+    "EM13LP12",
+    "EM13LP15",
+    "EM13LP16",
+    "EM13LP18"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 5,
+   "unitTitle": "Informação: dado-novo",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP03",
+    "EM13LP04",
+    "EM13LP06",
+    "EM13LP07",
+    "EM13LP08"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 6,
+   "unitTitle": "A macroestrutura do texto argumentativo",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP15",
+    "EM13LGG104",
+    "EM13LP12",
+    "EM13LP16"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 7,
+   "unitTitle": "O planejamento do texto argumentativo",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP05",
+    "EM13LP12",
+    "EM13LP11",
+    "EM13LGG101"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 8,
+   "unitTitle": "Os gêneros comunicativos em diferentes contextos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP01",
+    "EM13LP02",
+    "EM13LP03",
+    "EM13LP06",
+    "EM13LP07"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 9,
+   "unitTitle": "O texto poético",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LGG103",
+    "EM13LP06",
+    "EM13LP49"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 10,
+   "unitTitle": "Formas de representação: sonora e gráfica",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP13",
+    "EM13LP16",
+    "EM13LP18",
+    "EM13LP49",
+    "EM13LGG701"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 0,
+   "unitTitle": "Os recursos sensoriais na linguagem verbal",
+   "enemSkills": "C7:H22\nC6:H18\nC7:H23\nC6:H18\nC6:H19\nC7:H24",
+   "skillCodes": [
+    "EM13LGG104",
+    "EM13LP03",
+    "EM13LP04",
+    "EM13LP07",
+    "EM13LP15"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 1,
+   "unitTitle": "Ethos e produção escrita",
+   "enemSkills": "C7:H22\nC6:H18\nC7:H23\nC6:H18\nC6:H19\nC7:H24",
+   "skillCodes": [
+    "EM13LP09",
+    "EM13LP02",
+    "EM13LP04",
+    "EM13LP07"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 2,
+   "unitTitle": "As palavras e as suas relações de sentido",
+   "enemSkills": "C7:H22\nC6:H18\nC7:H23\nC6:H18\nC6:H19\nC7:H24",
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP08",
+    "EM13LP09",
+    "EM13LP10",
+    "EM13LP14"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 3,
+   "unitTitle": "Múltiplas linguagens na criação textual",
+   "enemSkills": "C7:H22\nC6:H18\nC7:H23\nC6:H18\nC6:H19\nC7:H24",
+   "skillCodes": [
+    "EM13LP09",
+    "EM13LP02",
+    "EM13LP04",
+    "EM13LP07"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 4,
+   "unitTitle": "O \"textão\" e a construção do debate nas redes sociais",
+   "enemSkills": "C7:H22\nC6:H18\nC7:H23\nC6:H18\nC6:H19\nC7:H24",
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP42",
+    "EM13LP17",
+    "EM13LP51",
+    "EM13LGG701"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 5,
+   "unitTitle": "A linguagem e a crítica de valores sociais",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP02",
+    "EM13LP04",
+    "EM13LP07",
+    "EM13LP09"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 6,
+   "unitTitle": "A carta nos diferentes contextos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LGG104",
+    "EM13LP12",
+    "EM13LP11",
+    "EM13LP44",
+    "EM13LP26"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 7,
+   "unitTitle": "Ler e interpretar textos na internet",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP02",
+    "EM13LP04",
+    "EM13LP07",
+    "EM13LP39",
+    "EM13LP40"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 8,
+   "unitTitle": "A produção de conteúdo nas redes sociais",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP13",
+    "EM13LP14",
+    "EM13LP15",
+    "EM13LP16",
+    "EM13LP17"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 9,
+   "unitTitle": "Comunicação, sociedade e poder",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP37",
+    "EM13LP04",
+    "EM13LP07",
+    "EM13LP06",
+    "EM13LP09"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 1,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 10,
+   "unitTitle": "Estratégias linguísticas nas relações de consumo",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP13",
+    "EM13LP14",
+    "EM13LP16",
+    "EM13LP15",
+    "EM13LP44"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 0,
+   "unitTitle": "O texto expositivo II",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP02",
+    "EM13LP06",
+    "EM13LP07",
+    "EM13LP08",
+    "EM13LP15"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 1,
+   "unitTitle": "O parágrafo na descrição",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP08",
+    "EM13LP14",
+    "EM13LP13"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 2,
+   "unitTitle": "Organização do texto argumentativo I",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP43",
+    "EM13LP04",
+    "EM13LP02",
+    "EM13LP01",
+    "EM13LP45"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 3,
+   "unitTitle": "Organização do texto argumentativo II",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP08",
+    "EM13LP14",
+    "EM13LP13"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 4,
+   "unitTitle": "Regras para a criação de títulos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP03",
+    "EM13LP05",
+    "EM13LP07",
+    "EM13LP31"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 5,
+   "unitTitle": "Estratégias de leitura",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP37",
+    "EM13LP44",
+    "EM13LP43",
+    "EM13LP18",
+    "EM13LP16"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 6,
+   "unitTitle": "Ampliação do vocabulário I",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP11",
+    "EM13LP45",
+    "EM13LP44",
+    "EM13LP37"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 7,
+   "unitTitle": "Ampliação do vocabulário II",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP44",
+    "EM13LP06",
+    "EM13LP08",
+    "EM13LP14"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 8,
+   "unitTitle": "Processos de expansão das palavras",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP43",
+    "EM13LP02",
+    "EM13LP07",
+    "EM13LP06",
+    "EM13LP25"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 9,
+   "unitTitle": "Linguagens verbal e não verbal",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP01",
+    "EM13LP02",
+    "EM13LP05",
+    "EM13LP06",
+    "EM13LP12"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 3,
+   "unitPosition": 10,
+   "unitTitle": "A progressão temática",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP01",
+    "EM13LP44",
+    "EM13LP06",
+    "EM13LP14",
+    "EM13LP37"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 0,
+   "unitTitle": "Marcas de enunciação",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP44",
+    "EM13LP06",
+    "EM13LP14",
+    "EM13LP37"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 1,
+   "unitTitle": "Escrevendo textos concisos",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP43",
+    "EM13LP02",
+    "EM13LP07",
+    "EM13LP06",
+    "EM13LP25"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 2,
+   "unitTitle": "Escrita e contexto",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP43",
+    "EM13LP02",
+    "EM13LP07",
+    "EM13LP22",
+    "EM13LP25"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 3,
+   "unitTitle": "A escrita na internet I",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP44",
+    "EM13LP06",
+    "EM13LP14",
+    "EM13LP37"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 4,
+   "unitTitle": "A escrita na internet II",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP43",
+    "EM13LP02",
+    "EM13LP07",
+    "EM13LP06",
+    "EM13LP25"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 5,
+   "unitTitle": "A escrita na internet III",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP43",
+    "EM13LP02",
+    "EM13LP06",
+    "EM13LP22",
+    "EM13LP25"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 6,
+   "unitTitle": "Resenha",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP44",
+    "EM13LP42",
+    "EM13LP33"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 7,
+   "unitTitle": "Artigo e editorial",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP31",
+    "EM13LP30",
+    "EM13LP44",
+    "EM13LP03",
+    "EM13LP04",
+    "EM13LP05",
+    "EM13LP13"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 8,
+   "unitTitle": "Linguagens científica e jornalística",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP03",
+    "EM13LP04",
+    "EM13LP05",
+    "EM13LP13"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 9,
+   "unitTitle": "Roteirizando",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP13",
+    "EM13LP16",
+    "EM13LP27",
+    "EM13LP31",
+    "EM13LP33"
+   ]
+  },
+  {
+   "segment": "ensino-medio",
+   "gradeYear": 2,
+   "subject": "Língua Portuguesa",
+   "bimester": 4,
+   "unitPosition": 10,
+   "unitTitle": "A revisão do texto: por onde começar",
+   "enemSkills": null,
+   "skillCodes": [
+    "EM13LP07",
+    "EM13LP03",
+    "EM13LP04",
+    "EM13LP14",
+    "EM13LP13"
+   ]
+  }
+ ]
+}
