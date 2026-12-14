@@ -1,5 +1,7 @@
 'use client'
 
+import { FilterSelect } from '@/components/ui/filter-select'
+
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { SEGMENT_LABELS, SEGMENT_GRADES } from '@/config/subjects'
@@ -78,38 +80,7 @@ const SEGMENT_SHORT_LABELS: Record<string, string> = {
 
 const ALL_GRADES = [...new Set(Object.values(SEGMENT_GRADES).flat())].sort((a, b) => a - b)
 
-function FilterSelect({
-  id,
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  id: string
-  label: string
-  value: string
-  onChange: (v: string) => void
-  options: { value: string; label: string }[]
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className="text-xs font-medium text-content-secondary">{label}</label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-0.5 min-h-10 w-full rounded border border-border bg-surface px-2 py-1.5 text-sm text-content-primary"
-      >
-        <option value="">Todos</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-}
+
 
 // Simulado com correção TRI (0-1000) precisa ser distinguível na listagem —
 // avaliação padrão (0-100%) fica sem chip pra não poluir a tabela.

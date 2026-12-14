@@ -6,7 +6,7 @@
 -- Aditiva.
 --
 -- Aplicar:
---   cat drizzle/0066_essay_feedback_prep.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0070_essay_feedback_prep.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   DROP INDEX IF EXISTS "generation_jobs_essay_feedback_active_unique";
 --   ALTER TABLE "essay_submissions" DROP COLUMN IF EXISTS "feedback_prepared_at";

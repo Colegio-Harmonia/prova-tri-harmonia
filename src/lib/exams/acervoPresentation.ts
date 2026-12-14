@@ -105,7 +105,10 @@ export function presentAcervoQuestion(question: ExamQuestion): ExamQuestion {
   const alternativeParts: Record<string, AcervoContentPart[]> = {}
   const alternatives = question.alternatives?.map((alternative, index) => {
     const originals = original.alternativas as Array<SourceText & { posicao: number }> | undefined
-    const source = originals && [...originals].sort((a, b) => a.posicao - b.posicao)[index]
+    const originalIndex = question.originalAlternativeLetters
+      ? 'ABCDE'.indexOf(question.originalAlternativeLetters[index] ?? '')
+      : index
+    const source = originals && [...originals].sort((a, b) => a.posicao - b.posicao)[originalIndex]
     const parts = inlineContent(alternative.text, source, allowedIds, true)
     if (parts) alternativeParts[alternative.letter] = parts
     return { ...alternative, text: restoreField(alternative.text, source) }

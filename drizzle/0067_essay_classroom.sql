@@ -3,7 +3,7 @@
 -- redação guarda quando a nota foi lançada. Aditiva.
 --
 -- Aplicar:
---   cat drizzle/0063_essay_classroom.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0067_essay_classroom.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   ALTER TABLE "essay_prompts" DROP COLUMN IF EXISTS "classroom_course_work_id";
 --   ALTER TABLE "essay_submissions" DROP COLUMN IF EXISTS "grade_returned_at";

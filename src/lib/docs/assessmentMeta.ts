@@ -1,4 +1,5 @@
 import type { Segment } from '@/types/exam'
+import { RECOVERY_AEE_TITLE } from '@/lib/recovery/aeeState'
 import type { ExamKind } from '@/db/schema'
 
 export type AssessmentMeta = {
@@ -20,6 +21,7 @@ export function buildAssessmentMeta(params: {
   examKind?: ExamKind
   enemSkills?: string[]
   periodLabel?: string
+  recoveryAee?: boolean
 }): AssessmentMeta {
   const ano = `${params.gradeYear}º ano`
   const disciplinaUpper = params.subject.toUpperCase()
@@ -45,7 +47,7 @@ export function buildAssessmentMeta(params: {
     // Prova individual: o nome do aluno nunca vai para o Doc (LGPD); ele é
     // carimbado só no PDF baixado da fila de impressão.
     const bimestre = params.periodLabel ?? (params.bimester ? `${params.bimester}º` : 'Anual')
-    return { ano, bimestre, disciplina: params.subject, tituloProva: `AVALIAÇÃO DE RECUPERAÇÃO - ${disciplinaUpper}`, tituloGabarito: `GABARITO DA RECUPERAÇÃO - ${disciplinaUpper}`, tituloMapa: `MAPA DA RECUPERAÇÃO - ${disciplinaUpper}` }
+    return { ano, bimestre, disciplina: params.subject, tituloProva: params.recoveryAee ? RECOVERY_AEE_TITLE : `AVALIAÇÃO DE RECUPERAÇÃO - ${disciplinaUpper}`, tituloGabarito: `GABARITO DA RECUPERAÇÃO - ${disciplinaUpper}`, tituloMapa: `MAPA DA RECUPERAÇÃO - ${disciplinaUpper}` }
   }
 
   const bimestre = params.bimester ? `${params.bimester}º` : 'Final'

@@ -1,3 +1,5 @@
+import { adaptedRecoveryPayload } from './aeeState'
+import { sourceFingerprint } from './aeeService'
 // Cartão-resposta com QR da prova de recuperação (18/11/2026).
 //
 // Cada prova de recuperação tem um único aluno, então o cartão nasce dele (do
@@ -10,7 +12,7 @@
 import { randomBytes } from 'crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { examCorrections, examSheetAssignments, generatedExams } from '@/db/schema'
+import { examCorrections, examSheetAssignments, generatedExams, recoveryStudents } from '@/db/schema'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
 import { CURRENT_SHEET_LAYOUT, planSheetPages } from '@/lib/scan-sheets/sheetLayout'
@@ -31,6 +33,8 @@ function signingKeysOrThrow(): SheetQrSigningKey[] {
 /** Correção pendente + ficha ativa do aluno nesta prova; cria o que faltar. */
 async function ensureAssignment(student: RecoverySheetStudent, payload: ExamGenerationResult, pageCount: number, userId: number) {
   return db.transaction(async (tx) => {
+    // Dois downloads simultâneos precisam reutilizar a mesma ficha e correção.
+    await tx.select({ id: generatedExams.id }).from(generatedExams).where(eq(generatedExams.id, student.examId)).for('update')
     let correction = await tx.query.examCorrections.findFirst({ where: and(eq(examCorrections.examId, student.examId), eq(examCorrections.classroomStudentId, student.classroomStudentId)) })
     if (!correction) {
       ;[correction] = await tx.insert(examCorrections).values({
@@ -54,7 +58,14 @@ export async function recoverySheetPdf(student: RecoverySheetStudent, userId: nu
   const signingKeys = signingKeysOrThrow()
   const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, student.examId) })
   if (!exam) throw new RecoveryError(`Prova ${student.examId} não encontrada.`, 404)
-  const payload = exam.generationPayload as ExamGenerationResult
+  const base = exam.generationPayload as ExamGenerationResult
+  const studentRow = await db.query.recoveryStudents.findFirst({
+    where: and(eq(recoveryStudents.examId, student.examId), eq(recoveryStudents.classroomStudentId, student.classroomStudentId)),
+    columns: { aeeAdaptation: true },
+  })
+  const adaptation = studentRow?.aeeAdaptation
+  const payload = adaptation?.approved && adaptation.publishedVersion === adaptation.version &&
+    adaptation.source === sourceFingerprint(base) ? adaptedRecoveryPayload(base, adaptation) : base
   let pagePlan
   try {
     pagePlan = planSheetPages(payload.questions)

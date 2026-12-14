@@ -3,7 +3,7 @@
 -- quando o link foi anexado na tarefa do aluno. Aditiva.
 --
 -- Aplicar:
---   cat drizzle/0064_essay_feedback_delivery.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0068_essay_feedback_delivery.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   ALTER TABLE "essay_submissions" DROP COLUMN IF EXISTS "feedback_drive_file_id", DROP COLUMN IF EXISTS "feedback_attached_at";
 

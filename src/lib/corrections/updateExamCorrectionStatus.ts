@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { generatedExams } from '@/db/schema'
 import { getExamCompletionSummary } from './examCompletion'
@@ -19,5 +19,8 @@ export async function updateExamCorrectionStatus(examId: number) {
       status: targetStatus,
       correctedAt: summary.completed >= summary.expected ? new Date() : null,
     })
-    .where(and(eq(generatedExams.id, examId), inArray(generatedExams.status, ['aplicado', 'parcialmente_corrigida', 'corrigido'])))
+    .where(and(eq(generatedExams.id, examId), isNull(generatedExams.archivedAt), or(
+      inArray(generatedExams.status, ['aplicado', 'parcialmente_corrigida', 'corrigido']),
+      summary.completed > 0 ? and(eq(generatedExams.examKind, 'recuperacao'), eq(generatedExams.status, 'impresso')) : undefined,
+    )))
 }

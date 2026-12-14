@@ -5,7 +5,7 @@
 -- Aditiva.
 --
 -- Aplicar:
---   cat drizzle/0061_essay_submissions.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0065_essay_submissions.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   DROP TABLE IF EXISTS "essay_submissions";
 

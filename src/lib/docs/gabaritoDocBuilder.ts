@@ -1,3 +1,4 @@
+import { writeGoogleDoc } from './googleWrite'
 import type { docs_v1 } from 'googleapis'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { findMarkerRange, type TextRange } from './richTextInsert'
@@ -72,7 +73,7 @@ export async function applyGabaritoContent(
   meta: AssessmentMeta,
 ): Promise<void> {
   exam = presentAcervoExam(exam)
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: {
       requests: [
@@ -90,7 +91,7 @@ export async function applyGabaritoContent(
 
   const [cache, resolutionImages] = await Promise.all([buildLatexImageCache(exam), buildAcervoImageCache(exam, 'resolucao')])
   const ops = buildGabaritoOps(exam, cache, resolutionImages)
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: { requests: [
       { deleteContentRange: { range: { startIndex: markerRange.start, endIndex: markerRange.end } } },

@@ -10,7 +10,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
 // nova, e NÃO recebe carimbo: ele já traz o nome e qualquer marca por cima
 // atrapalharia a leitura do QR e das bolhas pelo scanner.
 
-export type RoomPdfEntry = { studentName: string; pdf: Uint8Array; appendix?: Uint8Array }
+export type RoomPdfEntry = { studentName: string; pdf: Uint8Array; appendix?: Uint8Array; header?: string }
 
 function encodable(font: PDFFont, text: string) {
   try {
@@ -22,6 +22,28 @@ function encodable(font: PDFFont, text: string) {
   }
 }
 
+const STAMP_MAX_SIZE = 8
+const STAMP_MIN_SIZE = 5.5
+const STAMP_MARGIN = 24
+
+/**
+ * Carimbo "aluno · turma · página" que cabe na largura útil da folha: reduz a
+ * fonte até o mínimo legível e, se ainda faltar espaço, encurta o meio (turma,
+ * disciplina) com reticências. O nome do aluno e a página nunca são cortados —
+ * antes, nome e turma longos saíam pela margem esquerda (lote 9, 02/12/2026).
+ */
+export function fitStamp(font: Pick<PDFFont, 'widthOfTextAtSize'>, parts: { name: string; header: string; page: string }, available: number) {
+  const compose = (header: string) => [parts.name, header, parts.page].filter(Boolean).join(' · ')
+  let text = compose(parts.header)
+  const sizeFor = (value: string) => Math.min(STAMP_MAX_SIZE, STAMP_MAX_SIZE * available / font.widthOfTextAtSize(value, STAMP_MAX_SIZE))
+  if (sizeFor(text) >= STAMP_MIN_SIZE) return { text, size: sizeFor(text) }
+  for (let keep = parts.header.length - 1; keep >= 0; keep--) {
+    text = compose(keep ? `${parts.header.slice(0, keep).trimEnd()}…` : '')
+    if (font.widthOfTextAtSize(text, STAMP_MIN_SIZE) <= available) break
+  }
+  return { text, size: STAMP_MIN_SIZE }
+}
+
 export async function buildRoomPdf(entries: RoomPdfEntry[], options: { header: string; duplex?: boolean }): Promise<Uint8Array> {
   const output = await PDFDocument.create()
   const font = await output.embedFont(StandardFonts.HelveticaBold)
@@ -30,12 +52,12 @@ export async function buildRoomPdf(entries: RoomPdfEntry[], options: { header: s
   for (const entry of entries) {
     const source = await PDFDocument.load(entry.pdf)
     const pages = await output.copyPages(source, source.getPageIndices())
-    const label = encodable(font, `${entry.studentName} · ${options.header}`)
+    const name = encodable(font, entry.studentName)
+    const header = encodable(font, entry.header ?? options.header)
     pages.forEach((page, index) => {
       output.addPage(page)
       const { width, height } = page.getSize()
-      const text = `${label} · pág. ${index + 1}/${pages.length}`
-      const size = 8
+      const { text, size } = fitStamp(font, { name, header, page: `pág. ${index + 1}/${pages.length}` }, width - 2 * STAMP_MARGIN)
       const textWidth = font.widthOfTextAtSize(text, size)
       page.drawRectangle({ x: width - textWidth - 30, y: height - 22, width: textWidth + 12, height: 14, color: rgb(1, 1, 1) })
       page.drawText(text, { x: width - textWidth - 24, y: height - 18, size, font, color: rgb(0.15, 0.15, 0.15) })

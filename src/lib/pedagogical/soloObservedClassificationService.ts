@@ -89,7 +89,7 @@ ${prepareStudentAnswerForAi(params.studentAnswer)}
 Retorne evidence como trecho curto da resposta do aluno que sustenta a classificação.`
 }
 
-async function classifySoloObserved(params: {
+export async function classifySoloObserved(params: {
   answer: CorrectionAnswer
   payload: ExamGenerationResult
 }): Promise<SoloObservedResult> {
@@ -113,6 +113,13 @@ async function classifySoloObserved(params: {
   })
 
   return generated.value
+}
+
+export function verifiedSoloObservedEvidence(studentAnswer: string, evidence: string) {
+  const normalize = (value: string) => value.normalize('NFC').replace(/\s+/g, ' ').trim()
+  const excerpt = normalize(evidence)
+  const source = normalize(prepareStudentAnswerForAi(studentAnswer))
+  return excerpt.length > 0 && source.includes(excerpt) ? excerpt : null
 }
 
 export async function persistSoloObservedForCorrection(params: PersistSoloObservedParams): Promise<PersistSoloObservedResult> {

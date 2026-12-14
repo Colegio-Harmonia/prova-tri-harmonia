@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, count, eq, inArray } from 'drizzle-orm'
 import { db } from '@/db/client'
-import { generatedExams, examCorrections, pedagogicalClassifications, pedagogicalTaxonomies, users, importedQuestionClassifications, enemAreas, enemCompetencies, enemSkills, enemCognitiveAxes } from '@/db/schema'
+import { generatedExams, examCorrections, examScanUploads, pedagogicalClassifications, pedagogicalTaxonomies, users, importedQuestionClassifications, enemAreas, enemCompetencies, enemSkills, enemCognitiveAxes } from '@/db/schema'
 import { auth } from '@/auth/auth'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { answerGradeOnTen, totalGrade } from '@/lib/corrections/totalGrade'
@@ -9,12 +9,12 @@ import type { CorrectionAnswer } from '@/types/correction'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import type { Segment } from '@/types/exam'
 import { decideResultOrganization, type ResultOrganizationDecisionInput, type ResultOrganizationScope } from '@/lib/ai/resultOrganizationDecision'
+import { IMPORTED_SOLO_PLACEHOLDER, SOLO_EXPECTED_LEVELS, SOLO_OBSERVED_LEVELS } from '@/lib/pedagogical/soloReviewTypes'
+import { SOLO_AUTOMATIC_PREFIX, soloInputVersion } from '@/lib/pedagogical/soloAutomationPolicy'
 
 const BLOOM_LEVELS = ['lembrar', 'compreender', 'aplicar', 'analisar', 'avaliar', 'criar'] as const
 const DOK_LEVELS = ['DOK_1', 'DOK_2', 'DOK_3', 'DOK_4'] as const
 const INEP_COGNITIVE_AXES = ['DL', 'CF', 'SP', 'CA', 'EP'] as const
-const SOLO_EXPECTED_LEVELS = ['UNIESTRUTURAL', 'MULTIESTRUTURAL', 'RELACIONAL', 'ABSTRATO_AMPLIADO'] as const
-const SOLO_OBSERVED_LEVELS = ['PRE_ESTRUTURAL', 'UNIESTRUTURAL', 'MULTIESTRUTURAL', 'RELACIONAL', 'ABSTRATO_AMPLIADO'] as const
 const BLOOM_LABELS_FOR_API: Record<string, string> = {
   lembrar: 'Lembrar',
   compreender: 'Compreender',
@@ -85,7 +85,10 @@ type ManagementGroupAccumulator = {
   subject: string | null
   grades: number[]
   students: Set<string>
-  exams: Set<number>
+  registeredExams: Set<number>
+  reviewedExams: Set<number>
+  pendingExams: Set<number>
+  pendingCorrections: number
   reviewedCorrections: number
   incompleteCorrections: number
 }
@@ -123,7 +126,10 @@ function managementGroupRow(group: ManagementGroupAccumulator) {
     subject: group.subject,
     average: avg(group.grades),
     uniqueStudents: group.students.size,
-    uniqueExams: group.exams.size,
+    uniqueExams: group.reviewedExams.size,
+    registeredExams: group.registeredExams.size,
+    pendingExams: group.pendingExams.size,
+    pendingCorrections: group.pendingCorrections,
     reviewedCorrections: group.reviewedCorrections,
     evaluatedCorrections: group.grades.length,
     incompleteCorrections: group.incompleteCorrections,
@@ -294,7 +300,6 @@ export async function GET(req: NextRequest) {
       segment: generatedExams.segment,
       assignedTo: generatedExams.assignedTo,
       classroomCourseId: generatedExams.classroomCourseId,
-      generationPayload: generatedExams.generationPayload,
       classroomStudentId: examCorrections.classroomStudentId,
       studentName: examCorrections.studentName,
       answers: examCorrections.answers,
@@ -303,26 +308,55 @@ export async function GET(req: NextRequest) {
     .innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id))
     .where(and(...conditions))
 
-  const managementExamRows = isSuperuser ? await db
-    .select({ id: generatedExams.id, segment: generatedExams.segment, gradeYear: generatedExams.gradeYear, subject: generatedExams.subject })
-    .from(generatedExams)
-    .where(and(...managementExamConditions)) : []
+  const [managementExamRows, managementCorrectionRows, managementUploadRows] = isSuperuser ? await Promise.all([
+    db
+      .select({ id: generatedExams.id, segment: generatedExams.segment, gradeYear: generatedExams.gradeYear, subject: generatedExams.subject })
+      .from(generatedExams)
+      .where(and(...managementExamConditions)),
+    db
+      .select({ examId: generatedExams.id, segment: generatedExams.segment, gradeYear: generatedExams.gradeYear, subject: generatedExams.subject, status: examCorrections.status })
+      .from(examCorrections)
+      .innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id))
+      .where(and(...managementExamConditions, eq(examCorrections.attendanceStatus, 'presente'))),
+    db.select({ total: count() }).from(examScanUploads)
+      .innerJoin(generatedExams, eq(examScanUploads.examId, generatedExams.id))
+      .where(and(...managementExamConditions, eq(examScanUploads.status, 'archived'))),
+  ]) : [[], [], []]
+  const pending = managementCorrectionRows.filter((correction) => correction.status === 'pendente')
+  const managementCoverage = {
+    registeredExams: managementExamRows.length,
+    pendingExams: new Set(pending.map((correction) => correction.examId)).size,
+    pendingCorrections: pending.length,
+    archivedUploads: managementUploadRows[0]?.total ?? 0,
+  }
   const coordinationGroups = new Map<string, ManagementGroupAccumulator>()
   const schoolSegments = new Map<string, ManagementGroupAccumulator>()
   for (const exam of managementExamRows) {
     const groupKey = `${exam.segment}:${exam.gradeYear}:${exam.subject}`
     const coordinationGroup = coordinationGroups.get(groupKey) ?? {
       key: groupKey, segment: exam.segment, gradeYear: exam.gradeYear, subject: exam.subject,
-      grades: [], students: new Set<string>(), exams: new Set<number>(), reviewedCorrections: 0, incompleteCorrections: 0,
+      grades: [], students: new Set<string>(), registeredExams: new Set<number>(), reviewedExams: new Set<number>(), pendingExams: new Set<number>(), pendingCorrections: 0, reviewedCorrections: 0, incompleteCorrections: 0,
     }
-    coordinationGroup.exams.add(exam.id)
+    coordinationGroup.registeredExams.add(exam.id)
     coordinationGroups.set(groupKey, coordinationGroup)
     const schoolSegment = schoolSegments.get(exam.segment) ?? {
       key: exam.segment, segment: exam.segment, gradeYear: null, subject: null,
-      grades: [], students: new Set<string>(), exams: new Set<number>(), reviewedCorrections: 0, incompleteCorrections: 0,
+      grades: [], students: new Set<string>(), registeredExams: new Set<number>(), reviewedExams: new Set<number>(), pendingExams: new Set<number>(), pendingCorrections: 0, reviewedCorrections: 0, incompleteCorrections: 0,
     }
-    schoolSegment.exams.add(exam.id)
+    schoolSegment.registeredExams.add(exam.id)
     schoolSegments.set(exam.segment, schoolSegment)
+  }
+  for (const correction of managementCorrectionRows) {
+    const groupKey = `${correction.segment}:${correction.gradeYear}:${correction.subject}`
+    const groups = [coordinationGroups.get(groupKey), schoolSegments.get(correction.segment)]
+    for (const group of groups) {
+      if (!group) continue
+      if (correction.status === 'revisado') group.reviewedExams.add(correction.examId)
+      if (correction.status === 'pendente') {
+        group.pendingExams.add(correction.examId)
+        group.pendingCorrections++
+      }
+    }
   }
 
   if (rows.length === 0) {
@@ -348,15 +382,15 @@ export async function GET(req: NextRequest) {
         rows: [],
       },
       soloDashboard: {
-        expected: { summary: { classifiedItemCount: 0, unclassifiedItemCount: 0 }, levels: [] },
-        observed: { summary: { classifiedAnswerCount: 0, unclassifiedDiscursiveAnswerCount: 0 }, levels: [] },
+        expected: { summary: { classifiedItemCount: 0, unclassifiedItemCount: 0, classifiedQuestionCount: 0, unclassifiedQuestionCount: 0, pendingReviewQuestionCount: 0, automaticQuestionCount: 0 }, levels: [] },
+        observed: { summary: { classifiedAnswerCount: 0, suggestedByAiAnswerCount: 0, approvedAnswerCount: 0, automaticAnswerCount: 0, unclassifiedDiscursiveAnswerCount: 0 }, levels: [] },
       },
       cognitiveProfiles: [],
       management: isSuperuser ? {
         coordinationGroups: [...coordinationGroups.values()].map(managementGroupRow),
         schoolSegments: [...schoolSegments.values()].map(managementGroupRow),
       } : { coordinationGroups: [], schoolSegments: [] },
-      coverage: { reviewedCorrections: 0, evaluatedCorrections: 0, incompleteCorrections: 0, uniqueStudents: 0, uniqueExams: 0 },
+      coverage: { reviewedCorrections: 0, evaluatedCorrections: 0, incompleteCorrections: 0, uniqueStudents: 0, uniqueExams: 0, ...managementCoverage },
       byProfessor: {},
       topMissedQuestions: [],
       semanticOrganization: null,
@@ -364,10 +398,23 @@ export async function GET(req: NextRequest) {
   }
 
   const examIds = [...new Set(rows.map((r) => r.examId))]
+  // Não selecione generation_payload junto de cada correção. Uma mesma prova
+  // pode ter dezenas de correções e o PostgreSQL repetiria o JSON completo em
+  // cada linha. Com milhares de correções isso multiplicava dezenas de MB no
+  // driver e podia derrubar o processo por falta de memória. Cada payload é
+  // carregado uma única vez e compartilhado por todas as correções da prova.
+  const examPayloadRows = await db
+    .select({ id: generatedExams.id, generationPayload: generatedExams.generationPayload })
+    .from(generatedExams)
+    .where(inArray(generatedExams.id, examIds))
+  const examPayloadById = new Map(
+    examPayloadRows.map((exam) => [exam.id, exam.generationPayload as ExamGenerationResult]),
+  )
   const enemBankQuestionIds = [
     ...new Set(
       rows.flatMap((row) => {
-        const payload = row.generationPayload as ExamGenerationResult
+        const payload = examPayloadById.get(row.examId)
+        if (!payload) return []
         return payload.questions
           .map((question) => question.enemBankRef?.questionId)
           .filter((questionId): questionId is number => questionId != null)
@@ -439,6 +486,8 @@ export async function GET(req: NextRequest) {
           classifiableId: true,
           classifiableSubId: true,
           classificationCode: true,
+          status: true,
+          promptVersion: true,
         },
       })
       : Promise.resolve([]),
@@ -454,6 +503,9 @@ export async function GET(req: NextRequest) {
           classifiableId: true,
           classifiableSubId: true,
           classificationCode: true,
+          source: true,
+          status: true,
+          promptVersion: true,
         },
       })
       : Promise.resolve([]),
@@ -469,13 +521,13 @@ export async function GET(req: NextRequest) {
   const soloExpectedByQuestion = new Map(
     soloExpectedClassifications
       .filter((c) => c.classifiableSubId != null)
-      .map((c) => [`${c.classifiableId}:${c.classifiableSubId}`, c.classificationCode]),
+      .map((c) => [`${c.classifiableId}:${c.classifiableSubId}`, c]),
   )
 
   const soloObservedByAnswer = new Map(
     soloObservedClassifications
-      .filter((c) => c.classifiableSubId != null)
-      .map((c) => [`${c.classifiableId}:${c.classifiableSubId}`, c.classificationCode]),
+      .filter((c) => c.classifiableSubId != null && c.status !== 'rejeitada')
+      .map((c) => [`${c.classifiableId}:${c.classifiableSubId}`, c]),
   )
 
   const professorNameById = new Map(professors.map((p) => [p.id, p.name]))
@@ -505,7 +557,14 @@ export async function GET(req: NextRequest) {
   // respostas, que é o que sustenta a nota média.
   const soloExpectedQuestionKeysByLevel: Record<string, Set<string>> = {}
   const soloExpectedUnclassifiedQuestionKeys = new Set<string>()
+  const soloExpectedPendingReviewQuestionKeys = new Set<string>()
+  const soloAutomaticExpectedQuestions = new Set<string>()
+  const soloExpectedVersionsByExam = new Map<number, string>()
+  const soloObservedVersionsByCorrection = new Map<number, string>()
   let soloObservedClassifiedAnswerCount = 0
+  let soloObservedSuggestedByAiAnswerCount = 0
+  let soloObservedApprovedAnswerCount = 0
+  let soloObservedAutomaticAnswerCount = 0
   let soloObservedUnclassifiedDiscursiveAnswerCount = 0
   const bnccSkills = new Map<string, BnccSkillAccumulator>()
   const bnccBySubject: Record<string, ScoreCount> = {}
@@ -526,7 +585,8 @@ export async function GET(req: NextRequest) {
   let evaluatedCorrections = 0
 
   for (const row of rows) {
-    const payload = row.generationPayload as ExamGenerationResult
+    const payload = examPayloadById.get(row.examId)
+    if (!payload) continue
     const answers = row.answers as CorrectionAnswer[]
     const questionsByNumber = new Map(payload.questions.map((question) => [question.number, question]))
     for (const question of payload.questions) {
@@ -540,16 +600,16 @@ export async function GET(req: NextRequest) {
     const groupKey = `${row.segment}:${row.gradeYear}:${row.subject}`
     const coordinationGroup = coordinationGroups.get(groupKey) ?? {
       key: groupKey, segment: row.segment, gradeYear: row.gradeYear, subject: row.subject,
-      grades: [], students: new Set<string>(), exams: new Set<number>(), reviewedCorrections: 0, incompleteCorrections: 0,
+      grades: [], students: new Set<string>(), registeredExams: new Set<number>(), reviewedExams: new Set<number>(), pendingExams: new Set<number>(), pendingCorrections: 0, reviewedCorrections: 0, incompleteCorrections: 0,
     }
     const schoolSegment = schoolSegments.get(row.segment) ?? {
       key: row.segment, segment: row.segment, gradeYear: null, subject: null,
-      grades: [], students: new Set<string>(), exams: new Set<number>(), reviewedCorrections: 0, incompleteCorrections: 0,
+      grades: [], students: new Set<string>(), registeredExams: new Set<number>(), reviewedExams: new Set<number>(), pendingExams: new Set<number>(), pendingCorrections: 0, reviewedCorrections: 0, incompleteCorrections: 0,
     }
     for (const group of [coordinationGroup, schoolSegment]) {
       group.reviewedCorrections++
       group.students.add(identity)
-      group.exams.add(row.examId)
+      group.reviewedExams.add(row.examId)
       if (grade === null || pendingItems > 0) group.incompleteCorrections++
       if (grade !== null) group.grades.push(grade)
     }
@@ -622,21 +682,47 @@ export async function GET(req: NextRequest) {
         periodStats.count++
 
         const soloExpectedQuestionKey = `${row.examId}:${answer.questionNumber}`
-        const soloExpectedLevel = soloExpectedByQuestion.get(soloExpectedQuestionKey) ?? question.pedagogicalClassification?.soloExpected.categoryCode
-        if (soloExpectedLevel && SOLO_EXPECTED_LEVELS.includes(soloExpectedLevel as SoloExpectedLevel)) {
+        const storedSoloExpected = soloExpectedByQuestion.get(soloExpectedQuestionKey)
+        const embeddedSoloExpected = question.pedagogicalClassification?.soloExpected
+        // A importação do acervo preenche um nível provisório com confiança zero.
+        const pendingImportedSolo = !storedSoloExpected
+          && embeddedSoloExpected?.confidence === 0
+          && embeddedSoloExpected.justification === IMPORTED_SOLO_PLACEHOLDER
+        const soloExpectedLevel = storedSoloExpected?.classificationCode ?? embeddedSoloExpected?.categoryCode
+        const expectedIsAutomatic = storedSoloExpected?.promptVersion?.startsWith(SOLO_AUTOMATIC_PREFIX) ?? false
+        let staleAutomaticExpected = false
+        if (expectedIsAutomatic) {
+          const version = soloExpectedVersionsByExam.get(row.examId) ?? soloInputVersion(payload)
+          soloExpectedVersionsByExam.set(row.examId, version)
+          staleAutomaticExpected = storedSoloExpected?.promptVersion !== SOLO_AUTOMATIC_PREFIX + version
+        }
+        if (pendingImportedSolo || staleAutomaticExpected || (storedSoloExpected && storedSoloExpected.status !== 'aprovada')) {
+          soloExpectedPendingReviewQuestionKeys.add(soloExpectedQuestionKey)
+        } else if (soloExpectedLevel && SOLO_EXPECTED_LEVELS.includes(soloExpectedLevel as SoloExpectedLevel)) {
           bumpScoreCount(soloExpectedStats, soloExpectedLevel, questionScore)
           soloExpectedClassifiedItemCount++
           ;(soloExpectedQuestionKeysByLevel[soloExpectedLevel] ??= new Set()).add(soloExpectedQuestionKey)
+          if (expectedIsAutomatic) soloAutomaticExpectedQuestions.add(soloExpectedQuestionKey)
         } else {
           soloExpectedUnclassifiedItemCount++
           soloExpectedUnclassifiedQuestionKeys.add(soloExpectedQuestionKey)
         }
 
         if (answer.type === 'descritiva') {
-          const soloObservedLevel = soloObservedByAnswer.get(`${row.correctionId}:${answer.questionNumber}`)
-          if (soloObservedLevel && SOLO_OBSERVED_LEVELS.includes(soloObservedLevel as SoloObservedLevel)) {
-            bumpScoreCount(soloObservedStats, soloObservedLevel, questionScore)
+          const observed = soloObservedByAnswer.get(`${row.correctionId}:${answer.questionNumber}`)
+          const observedIsAutomatic = observed?.promptVersion?.startsWith(SOLO_AUTOMATIC_PREFIX) ?? false
+          let staleAutomaticObserved = false
+          if (observedIsAutomatic) {
+            const version = soloObservedVersionsByCorrection.get(row.correctionId) ?? soloInputVersion(payload, answers)
+            soloObservedVersionsByCorrection.set(row.correctionId, version)
+            staleAutomaticObserved = observed?.promptVersion !== SOLO_AUTOMATIC_PREFIX + version
+          }
+          if (!staleAutomaticObserved && observed && SOLO_OBSERVED_LEVELS.includes(observed.classificationCode as SoloObservedLevel)) {
+            bumpScoreCount(soloObservedStats, observed.classificationCode, questionScore)
             soloObservedClassifiedAnswerCount++
+            if (observedIsAutomatic) soloObservedAutomaticAnswerCount++
+            else if (observed.status === 'aprovada') soloObservedApprovedAnswerCount++
+            else if (observed.source === 'AI') soloObservedSuggestedByAiAnswerCount++
           } else {
             soloObservedUnclassifiedDiscursiveAnswerCount++
           }
@@ -959,12 +1045,17 @@ export async function GET(req: NextRequest) {
         unclassifiedItemCount: soloExpectedUnclassifiedItemCount,
         classifiedQuestionCount: Object.values(soloExpectedQuestionKeysByLevel).reduce((sum, keys) => sum + keys.size, 0),
         unclassifiedQuestionCount: soloExpectedUnclassifiedQuestionKeys.size,
+        pendingReviewQuestionCount: soloExpectedPendingReviewQuestionKeys.size,
+        automaticQuestionCount: soloAutomaticExpectedQuestions.size,
       },
       levels: mapSoloLevels(SOLO_EXPECTED_LEVELS, soloExpectedStats, soloExpectedQuestionKeysByLevel),
     },
     observed: {
       summary: {
         classifiedAnswerCount: soloObservedClassifiedAnswerCount,
+        suggestedByAiAnswerCount: soloObservedSuggestedByAiAnswerCount,
+        approvedAnswerCount: soloObservedApprovedAnswerCount,
+        automaticAnswerCount: soloObservedAutomaticAnswerCount,
         unclassifiedDiscursiveAnswerCount: soloObservedUnclassifiedDiscursiveAnswerCount,
       },
       levels: mapSoloLevels(SOLO_OBSERVED_LEVELS, soloObservedStats),
@@ -1112,6 +1203,7 @@ export async function GET(req: NextRequest) {
       incompleteCorrections,
       uniqueStudents: new Set(rows.map((row) => studentKey(row.classroomStudentId, row.studentName))).size,
       uniqueExams: examIds.length,
+      ...managementCoverage,
     },
     bySubject: mapAvg(bySubject),
     byGradeYear: mapAvg(byGradeYear),

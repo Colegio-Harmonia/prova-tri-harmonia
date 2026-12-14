@@ -6,7 +6,7 @@ import { examCorrections } from '@/db/schema'
 import { auth } from '@/auth/auth'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
-import { loadExamAndAuthorize, CORRECTABLE_STATUSES } from '@/lib/corrections/authorize'
+import { loadExamAndAuthorize, canCorrectExam } from '@/lib/corrections/authorize'
 import { getExamCompletionSummary } from '@/lib/corrections/examCompletion'
 import { normalizeCorrectionAnswers } from '@/lib/corrections/normalizeCorrectionAnswers'
 
@@ -31,7 +31,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ examId: 
     ...correction,
     answers: normalizeCorrectionAnswers(correction.answers),
   }))
-  return NextResponse.json({ corrections: safeCorrections, completion })
+  return NextResponse.json({ corrections: safeCorrections, completion, examKind: result.exam.examKind })
 }
 
 const createSchema = z.object({
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   if ('error' in result) return result.error
   const { currentUser, exam } = result
 
-  if (!CORRECTABLE_STATUSES.includes(exam.status)) {
+  if (!canCorrectExam(exam)) {
     return NextResponse.json({ error: 'Só é possível corrigir uma prova depois que ela foi aplicada.' }, { status: 409 })
   }
 

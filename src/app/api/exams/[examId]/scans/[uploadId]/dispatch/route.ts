@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth/auth'
 import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { enqueueLocalScanProcessing, LocalScanEnqueueError } from '@/lib/scan-ingest/enqueueLocalScan'
+import { enqueueExpectedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
+import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 
 export const runtime = 'nodejs'
 
@@ -29,6 +31,11 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ examId:
       requestedBy: access.currentUser.id,
       generationPayload: access.exam.generationPayload,
     })
+    if (attempt.status === 'delivered' && access.exam.examKind === 'prova') {
+      await enqueueExpectedSolo(examId, access.exam.generationPayload as ExamGenerationResult, access.currentUser.id).catch(() => {
+        console.warn('[solo] falha ao enfileirar prova após reenvio', { examId })
+      })
+    }
     return NextResponse.json({ attempt }, { status: attempt.status === 'delivered' ? 202 : 503 })
   } catch (error) {
     if (error instanceof LocalScanEnqueueError) {

@@ -115,6 +115,7 @@ export const examQuestionSchema = z.object({
     image: z.object({ driveFileId: z.string(), previewUrl: z.string(), sourceUrl: z.string().nullable().optional() }).nullable().optional(),
   })).nullable().optional(),
   correctLetter: z.string().nullable().optional(),
+  originalAlternativeLetters: z.array(z.string().regex(/^[A-E]$/)).optional(),
   expectedAnswer: z.string().nullable().optional(),
   gradingCriteria: z.string().nullable().optional(),
   solutionBlueprint: solutionBlueprintSchema,

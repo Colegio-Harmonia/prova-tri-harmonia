@@ -4,7 +4,7 @@
 -- para não duplicar ao relançar. Aditiva.
 --
 -- Aplicar:
---   cat drizzle/0065_essay_feedback_material.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0069_essay_feedback_material.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   ALTER TABLE "essay_submissions" DROP COLUMN IF EXISTS "feedback_material_id";
 

@@ -10,6 +10,10 @@ const generateExamDocs = vi.fn(async () => ({
   driveFolderId: 'folder', prova: { docId: 'prova-doc', url: 'https://docs/prova' }, gabarito: { docId: 'gab-doc', url: 'https://docs/gab' }, mapa: { docId: 'mapa-doc', url: 'https://docs/mapa' },
 }))
 vi.mock('@/lib/docs/generateExamDocs', () => ({ generateExamDocs }))
+vi.mock('./harmohubAee', () => ({
+  consultarSituacoesAee: async (students: { classroomStudentId: string }[]) =>
+    new Map(students.map(student => [student.classroomStudentId, 'comum'])),
+}))
 vi.mock('@/lib/curriculum/bnccDescriptions', () => ({ enrichBnccDescriptions: async <T,>(skills: T[]) => skills }))
 
 // Gerar o PDF do cartão passa de 5 s no runner da CI com cobertura ligada
@@ -105,15 +109,16 @@ describe.skipIf(!pgliteInstalled())('prova de recuperação (Postgres real)', { 
     expect(ana.contentPlan).toEqual([expect.objectContaining({ unitRowIndex: 0, questionCount: 15 })])
 
     // Gerar: um job da prova formal por aluno, pelo Planejamento, com foco nas fracas.
-    expect(await service.generatePlanned(updated, teacher)).toEqual({ queued: 1 })
+    expect(await service.generatePlanned(updated)).toEqual({ queued: 1 })
     ana = (await service.roundDetail(updated)).students.find((student) => student.classroomStudentId === 'S1')!
     expect(ana).toMatchObject({ status: 'gerando', generation: 'na_fila' })
-    const job = await pg.query<{ job_type: string; payload: Record<string, unknown> }>(`select job_type, payload from generation_jobs where id = $1`, [ana.jobId])
-    expect(job.rows[0]).toMatchObject({ job_type: 'gerar_prova', payload: {
+    const job = await pg.query<{ job_type: string; requested_by: number; payload: Record<string, unknown> }>(`select job_type, requested_by, payload from generation_jobs where id = $1`, [ana.jobId])
+    // O job sai em nome do dono do lote (a prova vira dele), mesmo que a coordenação clique.
+    expect(job.rows[0]).toMatchObject({ job_type: 'gerar_prova', requested_by: teacher.id, payload: {
       recoveryStudentId: ana.id, focusBnccCodes: ['EF07MA01'], questionSource: 'ia', objectivePercentage: 50, questionCount: 15, bimester: 1,
       curriculumPlanId: expect.any(Number), contentPlan: [expect.objectContaining({ unitRowIndex: 0, questionCount: 15 })],
     } })
-    await expect(service.generatePlanned(updated, teacher)).rejects.toMatchObject({ status: 409 })
+    await expect(service.generatePlanned(updated)).rejects.toMatchObject({ status: 409 })
   })
 
   it('só liga a prova do job vigente; job antigo arquiva a própria prova', async () => {
@@ -160,15 +165,130 @@ describe.skipIf(!pgliteInstalled())('prova de recuperação (Postgres real)', { 
     expect(first.byteLength).toBeGreaterThan(1000)
     const afterFirst = await pg.query<{ status: string; public_id: string; page_count: number }>(`select status, public_id, page_count from exam_sheet_assignments where exam_id = 21`)
     expect(afterFirst.rows).toEqual([expect.objectContaining({ status: 'emitida', page_count: 2 })])
-    await sheets.recoverySheetPdf(student, coord.id)
+    await Promise.all([sheets.recoverySheetPdf(student, coord.id), sheets.recoverySheetPdf(student, coord.id)])
     const afterSecond = await pg.query<{ public_id: string }>(`select public_id from exam_sheet_assignments where exam_id = 21`)
     expect(afterSecond.rows).toEqual([{ public_id: afterFirst.rows[0]!.public_id }])
     expect((await pg.query(`select count(*)::int as n, min(status) as status from exam_corrections where exam_id = 21`)).rows[0]).toEqual({ n: 1, status: 'pendente' })
 
     const queue = await service.listRounds(coord, { statuses: ['aprovado', 'impresso'] })
     expect(queue.map((item) => item.id)).toEqual([roundId])
-    await service.markPrinted(round, coord)
+    await service.markPrinted(round, coord, [21])
     expect((await service.getRound(roundId, coord)).status).toBe('impresso')
     expect((await pg.query(`select status from generated_exams where id = 21`)).rows[0]).toEqual({ status: 'impresso' })
   })
+
+  it('inclui aluno em lote impresso e mantém a publicação anterior até aprovar', async () => {
+    const previous = await service.getRound(roundId, teacher)
+    const oldDocs = await service.printableExams(previous)
+    const oldPrint = (await pg.query('select printed_at from generated_exams where id = 21')).rows
+    const oldCard = (await pg.query('select public_id, token_digest from exam_sheet_assignments where exam_id = 21')).rows
+    await expect(service.openRoundForAddition(previous, otherTeacher)).rejects.toMatchObject({ status: 403 })
+    await service.openRoundForAddition(previous, teacher)
+    let round = await service.getRound(roundId, teacher)
+    expect(round).toMatchObject({ status: 'aberto', printedAt: previous.printedAt })
+    expect(await service.printableExams(round)).toEqual(oldDocs)
+
+    const printedStudent = (await service.roundDetail(round)).students.find(student => student.examId === 21)!
+    await expect(service.removeStudent(round, printedStudent.id)).rejects.toMatchObject({ status: 409 })
+    await expect(service.regenerateStudent(round, printedStudent.id, teacher)).rejects.toMatchObject({ status: 409 })
+    await expect(service.submitRound(round, teacher)).rejects.toMatchObject({ status: 409 })
+    await expect(service.closeRoundAddition(round, otherTeacher)).rejects.toMatchObject({ status: 403 })
+    await service.closeRoundAddition(round, teacher)
+    round = await service.getRound(roundId, teacher)
+    expect(round).toMatchObject({ status: 'impresso', printedAt: previous.printedAt })
+    expect(await service.printableExams(round)).toEqual(oldDocs)
+    await service.openRoundForAddition(round, teacher)
+    round = await service.getRound(roundId, teacher)
+
+    await pg.query(`insert into generated_exams (id, created_by, segment, grade_year, academic_year, subject, bimester, question_count, objective_count, discursive_count, exam_kind, status, generation_payload)
+      values (22, 2, 'anos-finais', 7, 2026, 'Matemática', 1, 10, 6, 4, 'recuperacao', 'rascunho', '{"questions":[]}')`)
+    await pg.query(`update recovery_students set status='gerada', exam_id=22 where round_id=$1 and classroom_student_id='S2'`, [roundId])
+    await expect(service.closeRoundAddition(round, teacher)).rejects.toMatchObject({ status: 409 })
+    await service.submitRound(round, teacher)
+    round = await service.getRound(roundId, coord)
+    expect(round.status).toBe('em_aprovacao')
+    const previousSubmission = round
+    await service.openRoundForAddition(round, teacher)
+    round = await service.getRound(roundId, teacher)
+    expect(round.status).toBe('aberto')
+    expect(await service.printableExams(round)).toEqual(oldDocs)
+    await service.openRoundForAddition(round, teacher)
+    await expect(service.approveRound(previousSubmission, coord)).rejects.toMatchObject({ status: 409 })
+    await service.submitRound(round, teacher)
+    round = await service.getRound(roundId, coord)
+    // Mesmo se uma tentativa de aprovação já tiver criado parte dos Docs.
+    await pg.query("update generated_exams set prova_doc_id='partial' where id=22")
+    expect(await service.printableExams(round)).toEqual(oldDocs)
+
+    expect(await service.approveRound(round, coord)).toEqual({ approved: true, failures: [] })
+    expect(generateExamDocs).toHaveBeenCalledTimes(2)
+    round = await service.getRound(roundId, coord)
+    expect((await service.printableExams(round)).map(exam => exam.examId)).toEqual([21, 22])
+    await service.openRoundForAddition(round, teacher)
+    round = await service.getRound(roundId, teacher)
+    expect(round.status).toBe('aberto')
+    expect((await service.printableExams(round)).map(exam => exam.examId)).toEqual([21, 22])
+    const unprinted = (await service.roundDetail(round)).students.find(student => student.examId === 22)!
+    expect(unprinted).toMatchObject({ printed: false, published: true })
+    await expect(service.removeStudent(round, unprinted.id)).rejects.toMatchObject({ status: 409 })
+    expect((await pg.query('select printed_at from generated_exams where id = 21')).rows).toEqual(oldPrint)
+    await service.closeRoundAddition(round, teacher)
+    round = await service.getRound(roundId, teacher)
+    expect((await service.printableExams(round)).map(exam => exam.examId)).toEqual([21, 22])
+    expect((await pg.query('select public_id, token_digest from exam_sheet_assignments where exam_id = 21')).rows).toEqual(oldCard)
+  })
+
+  it('enfileira uma única aprovação e retoma após limite de gravação do Google', async () => {
+    const original = await service.getRound(roundId, teacher)
+    const queued = await service.openRound({ classroomCourseId: 'C1', classLabel: '7º A', subject: 'Matemática', bimester: null, semester: 2 }, teacher)
+    await pg.query(`insert into generated_exams (id, created_by, segment, grade_year, academic_year, subject, bimester, question_count, objective_count, discursive_count, exam_kind, status, generation_payload)
+      values (25, 2, 'anos-finais', 7, 2026, 'Matemática', 1, 10, 6, 4, 'recuperacao', 'rascunho', '{"questions":[]}')`)
+    await pg.query(`insert into recovery_students (round_id, classroom_student_id, student_name, flagged_by, status, exam_id)
+      values ($1, 'S1', 'Aluno de teste', $2, 'gerada', 25)`, [queued.id, teacher.id])
+    await service.submitRound(queued, teacher)
+    const waiting = await service.getRound(queued.id, coord)
+    await expect(service.queueRoundApproval(waiting, teacher)).rejects.toMatchObject({ status: 403 })
+    await service.queueRoundApproval(waiting, coord)
+    let snapshot = await service.getRound(queued.id, coord)
+    const jobId = snapshot.approvalJob!.id
+    await service.queueRoundApproval(waiting, coord)
+    expect((await service.getRound(queued.id, coord)).approvalJob?.id).toBe(jobId)
+    await expect(service.openRoundForAddition(snapshot, teacher)).rejects.toMatchObject({ status: 409 })
+    generateExamDocs.mockRejectedValueOnce(Object.assign(new Error('Quota exceeded'), { code: 429 }))
+    expect(await service.approveRound(snapshot, coord, jobId)).toMatchObject({ approved: false })
+    snapshot = await service.getRound(queued.id, coord)
+    expect(snapshot).toMatchObject({ status: 'em_aprovacao', approvalJob: { id: jobId, attempts: 1, state: 'pendente' } })
+    expect(Date.parse(snapshot.approvalJob!.runAt)).toBeGreaterThan(Date.now())
+    await pg.query(`update recovery_rounds set approval_job=jsonb_set(approval_job, '{runAt}', '"2000-01-01T00:00:00.000Z"') where id=$1`, [queued.id])
+    snapshot = await service.getRound(queued.id, coord)
+    expect(await service.approveRound(snapshot, coord, jobId)).toMatchObject({ approved: true })
+    expect(await service.getRound(queued.id, coord)).toMatchObject({ status: 'aprovado', approvalJob: null, approvedBy: coord.id })
+    expect((await service.printableExams(await service.getRound(queued.id, coord))).map(item => item.examId)).toEqual([25])
+    expect(await service.getRound(roundId, teacher)).toEqual(original)
+  })
+
+  it('só reabre a inclusão na mesma transação que grava uma nova matriz', async () => {
+    const previous = await service.getRound(roundId, teacher)
+    const version = (previous.updatedAt ?? previous.createdAt).toISOString()
+    const previousDocs = await service.printableExams(previous)
+    await expect(service.flagStudents(previous, [{ classroomStudentId: 'SEM', name: 'Sem diagnóstico', email: null }], teacher, version)).rejects.toMatchObject({ status: 422 })
+    expect(await service.getRound(roundId, teacher)).toEqual(previous)
+    await expect(service.flagStudents(previous, [{ classroomStudentId: 'S1', name: 'Ana', email: null }], teacher, '2000-01-01T00:00:00.000Z')).rejects.toMatchObject({ status: 409 })
+    await pg.query("update recovery_students set status='removido', exam_id=null where round_id=$1 and classroom_student_id='S2'", [roundId])
+    await pg.query(`update exam_corrections set answers=$1 where exam_id=10 and classroom_student_id='S2'`, [JSON.stringify([1,2,3,4].map(n=>answer(n,false)))])
+    await expect(service.flagStudents(previous, [{ classroomStudentId: 'S2', name: 'Bruno', email: null }], teacher, version)).resolves.toMatchObject({ planned: 1 })
+    const current = await service.getRound(roundId, teacher)
+    expect(current.status).toBe('aberto')
+    expect((await service.printableExams(current)).map(item => item.examId)).toEqual(previousDocs.filter(item=>item.examId!==22).map(item=>item.examId))
+    await expect(service.closeRoundAddition(current, teacher)).rejects.toMatchObject({ status: 409 })
+  })
+
+
+  it('retira lotes arquivados da lista, preservando o registro', async () => {
+    await pg.query('update recovery_rounds set archived_at=now() where id=$1',[roundId])
+    expect((await service.listRounds(coord)).some(round=>round.id===roundId)).toBe(false)
+    await expect(service.getRound(roundId,teacher)).rejects.toMatchObject({status:404})
+    expect((await pg.query('select id from recovery_rounds where id=$1',[roundId])).rows).toEqual([{id:roundId}])
+  })
+
 })

@@ -1,5 +1,8 @@
 'use client'
 
+import { ReviewAdaptationLink, ReviewExamDocuments, ReviewExamSummary, reviewDocumentsAvailable } from './ReviewExamOverview'
+import QuestionAlternativePreview from './QuestionAlternativePreview'
+
 import { questionInepLabel } from '@/lib/exams/questionInepLabel'
 
 import { LazyMathText as MathText } from '@/components/ui/LazyMathText'
@@ -61,6 +64,7 @@ type ExamRow = {
   provaDocUrl: string | null
   gabaritoDocUrl: string | null
   mapaDocUrl: string | null
+  recoveryReview?: { editable: boolean; approved: boolean; revision: string } | null
   reviewReadyNotifiedAt: string | null
   classroomCourseId: string | null
   classroomCourseWorkId: string | null
@@ -79,36 +83,6 @@ const IMAGE_SOURCE_LABELS: Record<string, string> = {
   importado: 'Importada de link colado pelo professor',
   enem: 'Original da prova do ENEM (mesma imagem aplicada na época)',
 }
-const STATUS_LABELS: Record<string, string> = {
-  rascunho: 'Rascunho',
-  atribuido: 'Atribuído',
-  em_andamento: 'Em andamento',
-  em_revisao: 'Em aprovação',
-  revisao_concluida: 'Revisão concluída',
-  aprovado: 'Aprovado',
-  impresso: 'Impresso',
-  aplicado: 'Aplicado',
-  parcialmente_corrigida: 'Parcialmente corrigida',
-  corrigido: 'Corrigido',
-}
-
-const STATUS_COLORS: Record<string, string> = {
-  rascunho: 'bg-neutral-100 text-neutral-600',
-  atribuido: 'bg-blue-50 text-blue-700',
-  em_andamento: 'bg-amber-50 text-amber-700',
-  em_revisao: 'bg-amber-50 text-amber-700',
-  revisao_concluida: 'bg-teal-50 text-teal-700',
-  aprovado: 'bg-harmonia-green/10 text-harmonia-green',
-  impresso: 'bg-neutral-700 text-white',
-  aplicado: 'bg-violet-50 text-violet-700',
-  parcialmente_corrigida: 'bg-violet-50 text-violet-700',
-  corrigido: 'bg-neutral-900 text-white',
-}
-
-function StatusBadge({ status }: { status: string }) {
-  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_COLORS[status] ?? 'bg-neutral-100'}`}>{STATUS_LABELS[status] ?? status}</span>
-}
-
 function reviewPendingItems(payload: ExamGenerationResult): string[] {
   return payload.questions.flatMap((question) => {
     const pending: string[] = []
@@ -118,12 +92,13 @@ function reviewPendingItems(payload: ExamGenerationResult): string[] {
   })
 }
 
-export default function RevisarExam({ examId, currentUserRole, currentUserId }: { examId: number; currentUserRole: string; currentUserId: number | null }) {
+export default function RevisarExam({ examId, currentUserRole, currentUserId, recoveryRoundId }: { examId: number; currentUserRole: string; currentUserId: number | null; recoveryRoundId?: number }) {
   const [exam, setExam] = useState<ExamRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [regenerating, setRegenerating] = useState(false)
   const [transitioning, setTransitioning] = useState(false)
+  const [savingRecoveryReview, setSavingRecoveryReview] = useState(false)
   const [users, setUsers] = useState<UserOption[]>([])
   const [selectedAssignee, setSelectedAssignee] = useState<number | ''>('')
 
@@ -149,6 +124,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
   )
 
   function patchQuestion(questionNumber: number, patch: Record<string, unknown>) {
+    if (exam?.recoveryReview) { void load(); return }
     setExam((current) => {
       if (!current) return current
       return {
@@ -178,6 +154,29 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
       setLoading(false)
     }
   }, [examId])
+
+  async function approveRecoveryReview() {
+    if (!exam?.recoveryReview) return
+    setSavingRecoveryReview(true)
+    setError(null)
+    try {
+      const response = await fetch(`/api/exams/${examId}/recovery-review`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: exam.recoveryReview.revision }),
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        if (response.status === 409) await load()
+        setError(data.error ?? 'Não foi possível aprovar a revisão.')
+        return
+      }
+      await load()
+    } catch {
+      setError('Não foi possível aprovar a revisão.')
+    } finally {
+      setSavingRecoveryReview(false)
+    }
+  }
 
   const handleQuestionAdded = useCallback(() => {
     setActionMessage('A questão foi adicionada e está pronta para revisão.')
@@ -489,7 +488,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
     exam.status === 'rascunho' || exam.status === 'atribuido' || exam.status === 'em_andamento' || exam.status === 'revisao_concluida' || exam.status === 'em_revisao'
   const isAssignee = exam.assignedTo != null && exam.assignedTo === currentUserId
   const isOwnActivity = exam.examKind !== 'prova' && exam.createdBy === currentUserId
-  const canActOnOwnStep = isCoordenacao || isAssignee || isOwnActivity
+  const canActOnOwnStep = exam.examKind !== 'recuperacao' && (isCoordenacao || isAssignee || isOwnActivity)
   const canAddQuestion = !usesWholeExamEngine && exam.examKind === 'prova' && ['rascunho', 'atribuido', 'em_revisao', 'revisao_concluida'].includes(exam.status) && (canActOnOwnStep || exam.createdBy === currentUserId)
   const canFinalizeActivity = canFinalizeOwnActivity(exam, currentUserId, isCoordenacao)
   const canMarkActivityApplied = canMarkOwnActivityApplied(exam, currentUserId, isCoordenacao)
@@ -499,9 +498,9 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
   const isPartialGeneration = Boolean(partialGenerationProgress && !partialGenerationProgress.acceptedReducedQuestionCount)
   const humanReviewItems = humanReviewDiagnostics(payload).filter((item) => !item.acknowledged)
   const diagnosticsByQuestion = new Map(payload.questions.map((question) => [question.number, diagnosticsForQuestion(payload, question.number)]))
-  const hasFixedApprovalAction =
-    (canActOnOwnStep && exam.status === 'em_revisao') ||
-    (isCoordenacao && exam.status === 'revisao_concluida')
+  const hasFixedApprovalAction = exam.examKind !== 'recuperacao' && (
+    (canActOnOwnStep && exam.status === 'em_revisao') || (isCoordenacao && exam.status === 'revisao_concluida')
+  )
 
   return (
     <div className={`space-y-6 ${hasFixedApprovalAction ? 'pb-28' : ''}`}>
@@ -509,23 +508,14 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
       {exam.examKind === 'recuperacao' && (
         <div className="rounded border border-status-info-border bg-status-info-surface p-4 text-sm text-status-info-content">
           <p className="font-semibold">Prova de recuperação individual</p>
-          <p className="mt-1">Revise e troque questões aqui. O envio para a coordenação, a aprovação e a impressão acontecem no lote da turma.</p>
-          <Link href="/recuperacao" className="mt-2 inline-block font-semibold underline">Voltar aos lotes de recuperação</Link>
+          <p className="mt-1">Confira as questões e registre sua aprovação da revisão. A coordenação libera o PDF pela tela do lote.</p>
+          {exam.recoveryReview?.approved && <p className="mt-2 font-semibold text-status-success-content">Revisão aprovada</p>}
+          <Link href={recoveryRoundId ? `/recuperacao/${recoveryRoundId}` : '/recuperacao'} className="mt-2 inline-block font-semibold underline">Voltar ao lote de recuperação</Link>
         </div>
       )}
       <div className="space-y-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold">
-              {exam.subject} — {exam.gradeYear}º ano {exam.bimester ? `— ${exam.bimester}º bimestre` : ''}
-            </h1>
-            <StatusBadge status={exam.status} />
-          </div>
-          <p className="text-sm text-neutral-500">
-            {payload.metadata.objectiveCount} objetivas + {payload.metadata.discursiveCount} descritivas
-            {exam.assigneeName && ` · ${exam.examKind === 'prova' ? 'atribuída a' : 'responsável'} ${exam.assigneeName}`}
-          </p>
-        </div>
+        <ReviewExamSummary exam={exam} objectiveCount={payload.metadata.objectiveCount}
+          discursiveCount={payload.metadata.discursiveCount} assigneeName={exam.assigneeName} />
 
         <div className="flex flex-wrap items-center gap-2">
           {canAddQuestion && (
@@ -630,7 +620,8 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
             </button>
           )}
 
-          {exam.examKind === 'prova' && canActOnOwnStep && ['aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status) && (
+          {((exam.examKind === 'prova' && canActOnOwnStep && ['aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status))
+            || (exam.examKind === 'recuperacao' && ['impresso', 'aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status))) && (
             <Link
               href={`/gerar/${examId}/corrigir`}
               className="min-h-10 whitespace-nowrap rounded border border-harmonia-green px-4 py-2 text-sm font-medium text-harmonia-green"
@@ -649,18 +640,11 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
             />
           )}
 
-          {['aprovado', 'impresso', 'aplicado', 'corrigido'].includes(exam.status) && (
-            <Link
-              href={`/gerar/${examId}/adaptar`}
-              className="rounded border border-harmonia-green px-4 py-2 text-sm font-medium text-harmonia-green"
-            >
-              Adaptação de Atividade
-            </Link>
-          )}
+          <ReviewAdaptationLink exam={exam} />
         </div>
       </div>
 
-      <ReviewProgress status={exam.status} examKind={exam.examKind} />
+      {exam.examKind !== 'recuperacao' && <ReviewProgress status={exam.status} examKind={exam.examKind} />}
 
       {error && <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
@@ -711,16 +695,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
         </section>
       </div>}
 
-      {['aprovado', 'impresso', 'aplicado', 'corrigido'].includes(exam.status) && (
-        <div className="rounded border border-harmonia-green/30 bg-harmonia-green/5 p-4 text-sm">
-          <p className="font-medium text-harmonia-green">Documentos:</p>
-          <ul className="mt-1 list-disc pl-5">
-            {exam.provaDocUrl && <li><a className="underline" href={exam.provaDocUrl} target="_blank" rel="noreferrer">{exam.examKind === 'prova' ? 'Prova' : 'Atividade'}</a></li>}
-            {exam.gabaritoDocUrl && <li><a className="underline" href={exam.gabaritoDocUrl} target="_blank" rel="noreferrer">{exam.examKind === 'reforco_enem' ? 'Gabarito comentado' : exam.examKind === 'atividade' ? 'Gabarito da atividade' : 'Gabarito'}</a></li>}
-            {exam.mapaDocUrl && <li><a className="underline" href={exam.mapaDocUrl} target="_blank" rel="noreferrer">{exam.examKind === 'prova' ? 'Mapa da prova' : 'Mapa da atividade'}</a></li>}
-          </ul>
-        </div>
-      )}
+      {reviewDocumentsAvailable(exam.status) && <ReviewExamDocuments exam={exam} />}
 
       <div className="space-y-6">
         {payload.questions.map((q) => (
@@ -859,15 +834,16 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
               </div>
             )}
 
+            {!reviewEditable && <QuestionAlternativePreview examId={examId} question={q} />}
             {reviewEditable && (
               <div className="mt-4 space-y-3 rounded border border-border bg-surface-subtle p-3">
                 <p className="text-xs text-neutral-600">Decida esta questão para liberar a aprovação definitiva.</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button type="button" onClick={() => handleRegenerateQuestion(q.number, 'acervo')} disabled={regeneratingQuestion !== null} className="min-h-10 rounded border border-border bg-surface px-3 py-2 text-left text-xs font-medium text-content-primary transition-colors hover:bg-surface-subtle disabled:opacity-60">
-                    {regeneratingQuestion === q.number ? 'Buscando no banco…' : 'Buscar no Banco'}
-                  </button>
+                  {q.bnccCodes.some(code => code.trim()) && <button type="button" onClick={() => handleRegenerateQuestion(q.number, 'acervo')} disabled={regeneratingQuestion !== null} className="min-h-10 rounded border border-border bg-surface px-3 py-2 text-left text-xs font-medium text-content-primary transition-colors hover:bg-surface-subtle disabled:opacity-60">
+                    {regeneratingQuestion === q.number ? 'Buscando no banco…' : 'Buscar outra no banco'}
+                  </button>}
                   <button type="button" onClick={() => handleRegenerateQuestion(q.number, 'ia')} disabled={regeneratingQuestion !== null} className="min-h-10 rounded bg-harmonia-green px-3 py-2 text-left text-xs font-semibold text-white transition-colors hover:bg-harmonia-green/90 disabled:opacity-60">
-                    {regeneratingQuestion === q.number ? 'Gerando…' : 'Gerar nova com IA ✨'}
+                    {regeneratingQuestion === q.number ? 'Gerando…' : 'Gerar outra com IA'}
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -913,6 +889,15 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId }: 
               {transitioning ? 'Aprovando e gerando documentos…' : exam.status === 'em_revisao' ? 'Aprovar prova e gerar documentos' : 'Aprovar e gerar documentos'}
             </button>
           </div>
+        </div>
+      )}
+      {exam.recoveryReview?.editable && !exam.recoveryReview.approved && (
+        <div className="sticky bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm">
+          <p className="text-sm text-content-secondary">Confirme que você revisou esta versão da prova.</p>
+          <button type="button" disabled={savingRecoveryReview} onClick={() => void approveRecoveryReview()}
+            className="rounded-md bg-action-primary px-4 py-2 text-sm font-semibold text-action-primary-foreground disabled:opacity-50">
+            {savingRecoveryReview ? 'Aprovando revisão…' : 'Aprovar revisão'}
+          </button>
         </div>
       )}
       {addingQuestion && (

@@ -5,7 +5,7 @@
 -- não toca em provas nem no cartão-resposta.
 --
 -- Aplicar:
---   cat drizzle/0060_essay_prompts.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0064_essay_prompts.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   DROP TABLE IF EXISTS "essay_sheets"; DROP TABLE IF EXISTS "essay_prompts";
 

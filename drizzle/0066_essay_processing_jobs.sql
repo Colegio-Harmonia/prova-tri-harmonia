@@ -4,7 +4,7 @@
 -- generation_jobs.job_type é texto, o tipo novo não precisa de ALTER.
 --
 -- Aplicar:
---   cat drizzle/0062_essay_processing_jobs.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
+--   cat drizzle/0066_essay_processing_jobs.sql | docker exec -i prova-tri-postgres psql -U prova_tri -d prova_tri
 -- Reverter:
 --   DROP INDEX IF EXISTS "generation_jobs_essay_active_submission_unique";
 

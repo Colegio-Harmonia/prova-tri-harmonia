@@ -7,7 +7,8 @@ import { auth } from '@/auth/auth'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import type { CorrectionAnswer } from '@/types/correction'
 import { isStaffSuperuser } from '@/lib/auth/roles'
-import { persistSoloObservedForCorrection } from '@/lib/pedagogical/soloObservedClassificationService'
+import { enqueueObservedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
+import { canCorrectExam, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { enqueuePontuarProvaJob } from '@/lib/queue/enqueue'
 import { updateExamCorrectionStatus } from '@/lib/corrections/updateExamCorrectionStatus'
 import { normalizeAiGrade, questionMaxGrade } from '@/lib/corrections/gradeNormalization'
@@ -49,17 +50,10 @@ export async function PATCH(
   const parsed = patchSchema.safeParse(await req.json())
   if (!parsed.success) return NextResponse.json({ error: 'Parâmetros inválidos', issues: parsed.error.issues }, { status: 400 })
 
-  const currentUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) })
-  if (!currentUser) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 401 })
-
-  const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, examId) })
-  if (!exam) return NextResponse.json({ error: 'Prova não encontrada' }, { status: 404 })
-
-  const isCoordenacao = isStaffSuperuser(currentUser.role)
-  if (!isCoordenacao && exam.assignedTo !== currentUser.id) {
-    return NextResponse.json({ error: 'Você não tem permissão pra corrigir essa prova.' }, { status: 403 })
-  }
-  if (!['aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status)) {
+  const access = await loadExamAndAuthorize(examId, session.user.email)
+  if ('error' in access) return access.error
+  const { exam, currentUser } = access
+  if (!canCorrectExam(exam)) {
     return NextResponse.json({ error: 'A correção fica disponível somente depois que o professor marca a prova como aplicada.' }, { status: 409 })
   }
 
@@ -233,14 +227,13 @@ export async function PATCH(
   const updated = updateResult.updated
 
   const warnings: string[] = []
-  let soloObservedClassificationsCreated = 0
-  const shouldClassifySoloObserved = parsed.data.status === 'revisado' && correction.status !== 'revisado'
+  const justReviewed = parsed.data.status === 'revisado' && correction.status !== 'revisado'
 
   // Pontuação consolidada (Subtarefa 2): correção que acabou de fechar
   // enfileira o job idempotente de pontuação da prova. Best-effort — a
   // correção já está salva, e o gatilho de 'marcar_corrigido' na prova
   // cobre qualquer job que falhe em entrar aqui.
-  if (shouldClassifySoloObserved) {
+  if (justReviewed) {
     try {
       await enqueuePontuarProvaJob(examId, currentUser.id)
     } catch (err) {
@@ -249,27 +242,16 @@ export async function PATCH(
   }
   await updateExamCorrectionStatus(examId)
 
-  if (shouldClassifySoloObserved) {
+  if (exam.examKind === 'prova' && updated.status === 'revisado' && updated.attendanceStatus === 'presente') {
     try {
-      const soloObserved = await persistSoloObservedForCorrection({
-        examId,
-        correctionId,
-        answers,
-        payload: exam.generationPayload as ExamGenerationResult,
-        createdBy: currentUser.id,
-        modelProvider: 'deepseek',
-        modelName: process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-flash',
-        promptVersion: 'solo-observed-v1',
-      })
-      soloObservedClassificationsCreated = soloObserved.created.length
-      warnings.push(...soloObserved.warnings)
+      await enqueueObservedSolo(examId, correctionId, exam.generationPayload as ExamGenerationResult, updated.answers as CorrectionAnswer[], currentUser.id)
     } catch (err) {
-      console.error('[corrections] erro ao persistir SOLO_OBSERVED:', err)
-      warnings.push('Correção salva, mas houve erro ao classificar SOLO_OBSERVED das respostas discursivas.')
+      console.warn('[solo] falha ao enfileirar respostas conferidas', { examId, correctionId })
+      warnings.push('Correção salva. A análise SOLO ainda não entrou na fila.')
     }
   }
 
-  return NextResponse.json({ correction: updated, warnings, soloObservedClassificationsCreated })
+  return NextResponse.json({ correction: updated, warnings, soloObservedClassificationsCreated: 0 })
 }
 
 export async function DELETE(
@@ -284,17 +266,11 @@ export async function DELETE(
   const correctionId = Number(params.correctionId)
   if (!Number.isFinite(examId) || !Number.isFinite(correctionId)) return NextResponse.json({ error: 'ID inválido' }, { status: 400 })
 
-  const currentUser = await db.query.users.findFirst({ where: eq(users.email, session.user.email) })
-  if (!currentUser) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 401 })
+  // Mesma regra das demais rotas de correcao: atribuido, Coordenacao/Direcao
+  // ou professor da turma/materia da recuperacao (inclusive AEE).
+  const access = await loadExamAndAuthorize(examId, session.user.email)
+  if ('error' in access) return access.error
 
-  const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, examId) })
-  if (!exam) return NextResponse.json({ error: 'Prova não encontrada' }, { status: 404 })
-
-  const isCoordenacao = isStaffSuperuser(currentUser.role)
-  if (!isCoordenacao && exam.assignedTo !== currentUser.id) {
-    return NextResponse.json({ error: 'Você não tem permissão pra corrigir essa prova.' }, { status: 403 })
-  }
-
-  await db.delete(examCorrections).where(eq(examCorrections.id, correctionId))
+  await db.delete(examCorrections).where(and(eq(examCorrections.id, correctionId), eq(examCorrections.examId, examId)))
   return NextResponse.json({ ok: true })
 }

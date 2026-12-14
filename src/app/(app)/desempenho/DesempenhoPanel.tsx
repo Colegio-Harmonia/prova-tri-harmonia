@@ -105,7 +105,7 @@ type CognitiveProfile = {
 }
 type Performance = {
   overall: { avg: number | null; max: number; min: number; count: number } | null
-  coverage: { reviewedCorrections: number; evaluatedCorrections: number; incompleteCorrections: number; uniqueStudents: number; uniqueExams: number }
+  coverage: { reviewedCorrections: number; evaluatedCorrections: number; incompleteCorrections: number; uniqueStudents: number; uniqueExams: number; registeredExams: number; pendingExams: number; pendingCorrections: number; archivedUploads: number }
   bySubject: GroupStats
   byGradeYear: GroupStats
   byBloomLevel: GroupStats
@@ -122,7 +122,7 @@ type Performance = {
   semanticOrganization: SemanticOrganization | null
 }
 type SemanticOrganization = SemanticOrganizationView
-type ManagementRow = { key: string; segment: string; gradeYear: number | null; subject: string | null; average: number | null; uniqueStudents: number; uniqueExams: number; reviewedCorrections: number; evaluatedCorrections: number; incompleteCorrections: number }
+type ManagementRow = { key: string; segment: string; gradeYear: number | null; subject: string | null; average: number | null; uniqueStudents: number; uniqueExams: number; registeredExams: number; pendingExams: number; pendingCorrections: number; reviewedCorrections: number; evaluatedCorrections: number; incompleteCorrections: number }
 type ClassroomRow = { id: string; studentId: string | null; studentName: string; average: number | null; priority: string; assessments: number; evaluatedItems: number }
 type Intervention = { id: number; segment: string; gradeYear: number; subject: string; academicYear: number | null; action: string; ownerName: string; dueDate: string | null; status: 'planejada' | 'em_andamento' | 'concluida' }
 type UserOption = { id: number; name: string }
@@ -194,7 +194,9 @@ const coordinationColumns = [
   managementColumnHelper.accessor('subject', { header: 'Disciplina', cell: ({ getValue }) => getValue() ?? '—' }),
   managementColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
   managementColumnHelper.accessor('uniqueStudents', { header: 'Alunos' }),
-  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações' }),
+  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações revisadas' }),
+  managementColumnHelper.accessor('pendingExams', { header: 'Avaliações aguardando revisão' }),
+  managementColumnHelper.accessor('pendingCorrections', { header: 'Participações aguardando revisão' }),
   managementColumnHelper.accessor('evaluatedCorrections', { header: 'Participações avaliadas' }),
   managementColumnHelper.accessor('incompleteCorrections', { header: 'Incompletas' }),
 ]
@@ -203,7 +205,9 @@ const schoolColumns = [
   managementColumnHelper.accessor('segment', { header: 'Segmento', cell: ({ getValue }) => segmentLabel(getValue()) }),
   managementColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
   managementColumnHelper.accessor('uniqueStudents', { header: 'Alunos com evidência' }),
-  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações' }),
+  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações revisadas' }),
+  managementColumnHelper.accessor('pendingExams', { header: 'Avaliações aguardando revisão' }),
+  managementColumnHelper.accessor('pendingCorrections', { header: 'Participações aguardando revisão' }),
   managementColumnHelper.accessor('reviewedCorrections', { header: 'Participações revisadas' }),
   managementColumnHelper.accessor('evaluatedCorrections', { header: 'Participações avaliadas' }),
   managementColumnHelper.accessor('incompleteCorrections', { header: 'Incompletas' }),
@@ -214,6 +218,24 @@ function statusBadgeClass(status: BnccStatus) {
   if (status === 'desenvolvimento') return 'bg-status-info-surface text-status-info-content'
   if (status === 'intervencao') return 'bg-status-danger-surface text-status-danger-content'
   return 'bg-status-warning-surface text-status-warning-content'
+}
+
+function PendingReviewTile({ exams, corrections }: { exams: number; corrections: number }) {
+  return (
+    <div className="rounded border border-border bg-surface p-4">
+      <p className="text-sm text-content-muted">Aguardando revisão</p>
+      <dl className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          <dd className="text-2xl font-semibold leading-none text-content-primary">{exams.toLocaleString('pt-BR')}</dd>
+          <dt className="mt-2 text-xs leading-tight text-content-secondary">avaliações</dt>
+        </div>
+        <div className="border-l border-border pl-3">
+          <dd className="text-2xl font-semibold leading-none text-content-primary">{corrections.toLocaleString('pt-BR')}</dd>
+          <dt className="mt-2 text-xs leading-tight text-content-secondary">participações</dt>
+        </div>
+      </dl>
+    </div>
+  )
 }
 
 function ReportReading({ overall, bySubject }: { overall: Performance['overall']; bySubject: GroupStats }) {
@@ -858,7 +880,7 @@ function ClassroomView({ data }: { data: Performance }) {
       <SemanticCard data={data} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatTile label="Alunos com evidência" value={data.coverage.uniqueStudents} />
-        <StatTile label="Avaliações" value={data.coverage.uniqueExams} />
+        <StatTile label="Avaliações revisadas" value={data.coverage.uniqueExams} />
         <StatTile label="Correções avaliadas" value={data.coverage.evaluatedCorrections} />
         <StatTile label="Correções incompletas" value={data.coverage.incompleteCorrections} />
         <StatTile label="Desempenho" value={formatPercent(data.overall?.avg ?? null)} />
@@ -929,9 +951,10 @@ function CoordinationView({ data, academicYear }: { data: Performance; academicY
     .slice(0, 8)
   return <div className="space-y-6">
     <SemanticCard data={data} />
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <StatTile label="Alunos com evidência" value={data.coverage.uniqueStudents} />
-      <StatTile label="Avaliações" value={data.coverage.uniqueExams} />
+      <StatTile label="Avaliações revisadas" value={data.coverage.uniqueExams} />
+      <PendingReviewTile exams={data.coverage.pendingExams} corrections={data.coverage.pendingCorrections} />
       <StatTile label="Participações avaliadas" value={data.coverage.evaluatedCorrections} />
       <StatTile label="Participações incompletas" value={data.coverage.incompleteCorrections} />
     </div>
@@ -943,7 +966,7 @@ function CoordinationView({ data, academicYear }: { data: Performance; academicY
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Encaminhamentos sugeridos</h2>
       <p className="mt-1 text-xs text-content-muted">Lista gerada pelo recorte atual para orientar a reunião pedagógica. Registre abaixo a ação, o responsável e o prazo de acompanhamento.</p>
-      {priorities.length ? <ol className="mt-4 space-y-2 text-sm text-content-secondary">{priorities.map((group, index) => <li key={group.key} className="rounded bg-surface-subtle p-3"><span className="font-semibold text-content-primary">{index + 1}. {segmentLabel(group.segment)} · {group.gradeYear}º ano · {group.subject}</span><p className="mt-1">{group.evaluatedCorrections === 0 ? `Há ${group.uniqueExams} avaliação(ões) atribuída(s), mas nenhuma participação revisada para análise.` : group.incompleteCorrections > 0 ? `Revisar ${group.incompleteCorrections} participação(ões) incompleta(s) antes da leitura pedagógica.` : `Desempenho de ${formatPercent(group.average)} em ${group.evaluatedCorrections} participação(ões): planejar retomada e nova verificação com itens equivalentes.`}</p></li>)}</ol> : <p className="mt-3 text-sm text-content-muted">Nenhum encaminhamento automático neste recorte.</p>}
+      {priorities.length ? <ol className="mt-4 space-y-2 text-sm text-content-secondary">{priorities.map((group, index) => <li key={group.key} className="rounded bg-surface-subtle p-3"><span className="font-semibold text-content-primary">{index + 1}. {segmentLabel(group.segment)} · {group.gradeYear}º ano · {group.subject}</span><p className="mt-1">{group.evaluatedCorrections === 0 ? `Há ${group.pendingExams} avaliação(ões) aguardando revisão, com ${group.pendingCorrections} participação(ões) pendente(s), e nenhuma participação revisada para análise.` : group.incompleteCorrections > 0 ? `Revisar ${group.incompleteCorrections} participação(ões) incompleta(s) antes da leitura pedagógica.` : `Desempenho de ${formatPercent(group.average)} em ${group.evaluatedCorrections} participação(ões): planejar retomada e nova verificação com itens equivalentes.`}</p></li>)}</ol> : <p className="mt-3 text-sm text-content-muted">Nenhum encaminhamento automático neste recorte.</p>}
     </div>
     <InterventionTracker groups={data.management.coordinationGroups} academicYear={academicYear} />
   </div>
@@ -953,9 +976,10 @@ function SchoolView({ data }: { data: Performance }) {
   const recurringDifficulty = data.cognitiveProfiles.filter((profile) => profile.priorities.length > 0 && profile.evidence.assessmentCount >= 2).length
   return <div className="space-y-6">
     <SemanticCard data={data} />
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
       <StatTile label="Alunos com evidência" value={data.coverage.uniqueStudents} />
-      <StatTile label="Avaliações" value={data.coverage.uniqueExams} />
+      <StatTile label="Avaliações revisadas" value={data.coverage.uniqueExams} />
+      <PendingReviewTile exams={data.coverage.pendingExams} corrections={data.coverage.pendingCorrections} />
       <StatTile label="Participações revisadas" value={data.coverage.reviewedCorrections} />
       <StatTile label="Participações incompletas" value={data.coverage.incompleteCorrections} />
       <StatTile label="Dificuldade recorrente" value={recurringDifficulty} />
@@ -1016,6 +1040,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
     if (view !== 'geral') params.set('visao', view)
     return `/desempenho${params.size ? `?${params.toString()}` : ''}`
   }
+  const soloReviewHref = isSuperuser ? `/desempenho/revisao-solo${filterQuery ? `?${filterQuery}` : ''}` : undefined
 
   function exportCsv() {
     if (!data?.overall) return
@@ -1147,7 +1172,26 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
 
       {filters.answerType && <p role="status" className="rounded border border-status-info-border bg-status-info-surface p-3 text-sm text-status-info-content">Filtro ativo: {filters.answerType === 'objetiva' ? 'só objetivas' : 'só discursivas'}. Vale para os painéis por questão (Bloom, DOK, BNCC, SOLO, eixos INEP e perfis). Desempenho geral e comparativos por disciplina, série, professor e gestão continuam considerando a prova inteira.</p>}
 
-      {!data.overall && <p className="rounded border border-border bg-surface p-4 text-sm text-content-muted">Nenhuma resposta avaliada neste recorte. Os filtros continuam disponíveis para ajustar a consulta.</p>}
+      {!data.overall && (
+        <div className="space-y-4">
+          {isSuperuser && data.coverage.registeredExams > 0 && (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Andamento das correções">
+              <StatTile label="Avaliações cadastradas" value={data.coverage.registeredExams} />
+              <StatTile label="Arquivos recebidos" value={data.coverage.archivedUploads ?? 0} />
+              <PendingReviewTile exams={data.coverage.pendingExams} corrections={data.coverage.pendingCorrections} />
+              <StatTile label="Correções revisadas" value={data.coverage.reviewedCorrections} />
+            </div>
+          )}
+          <div className="rounded border border-border bg-surface p-4 text-sm text-content-muted">
+            <p>Nenhuma resposta avaliada neste recorte. Os gráficos aparecem quando houver notas de correções revisadas.</p>
+            {activeView === 'bloom' && soloReviewHref && (
+              <Link href={soloReviewHref} prefetch={false} className="mt-3 inline-flex min-h-10 items-center rounded border border-border px-3 font-semibold text-content-primary">
+                Abrir revisão opcional do SOLO
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
 
       {data.overall && <section id={`performance-view-${activeView}`} tabIndex={-1} aria-label={VIEW_LABELS[activeView]} className="space-y-6">
       {activeView === 'geral' && <ReportReading overall={data.overall} bySubject={data.bySubject} />}
@@ -1172,7 +1216,13 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
 
       {activeView === 'bloom' && <>
         <BloomDashboard data={data.bloomDashboard} />
-        <Suspense fallback={null}><BloomLowerPanels matrix={data.bloomDokMatrix} solo={data.soloDashboard} /></Suspense>
+        <Suspense fallback={null}>
+          <BloomLowerPanels
+            matrix={data.bloomDokMatrix}
+            solo={data.soloDashboard}
+            soloReviewHref={soloReviewHref}
+          />
+        </Suspense>
       </>}
       {activeView === 'dok' && <DokDashboard data={data.dokDashboard} />}
       {activeView === 'bncc' && <>

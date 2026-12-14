@@ -1,3 +1,4 @@
+import { writeGoogleDoc } from './googleWrite'
 import { presentAcervoQuestion, presentAcervoExam } from '@/lib/exams/acervoPresentation'
 import { questionPrintAttribution, isQuestionImageApproved, isOriginalBankImage } from '@/lib/exams/questionOrigin'
 import { hasOnlyInlineAcervoMedia, inlineAcervoMediaIds, type AcervoContentPart } from '@/lib/exams/acervoMedia'
@@ -203,7 +204,7 @@ export async function applyProvaContent(
   meta: AssessmentMeta,
   options: ProvaBuildOptions = {},
 ): Promise<void> {
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: {
       requests: [
@@ -224,7 +225,7 @@ export async function applyProvaContent(
   const latexCache = await buildLatexImageCache(preparedExam)
   const tableCache = await buildMarkdownTableImageCache(exam)
 
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: {
       requests: [

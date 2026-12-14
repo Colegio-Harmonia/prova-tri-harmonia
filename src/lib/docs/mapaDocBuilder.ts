@@ -1,3 +1,4 @@
+import { writeGoogleDoc } from './googleWrite'
 import type { docs_v1 } from 'googleapis'
 import type { ExamGenerationResult, ExamQuestion } from '@/lib/gemini/examSchema'
 import { findMarkerRange } from './richTextInsert'
@@ -36,7 +37,7 @@ export async function applyMapaContent(
   exam: ExamGenerationResult,
   meta: AssessmentMeta,
 ): Promise<void> {
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: {
       requests: [
@@ -55,7 +56,7 @@ export async function applyMapaContent(
   const rows = exam.questions.length + 1
   const columns = HEADER.length
 
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: {
       requests: [
@@ -84,7 +85,7 @@ export async function applyMapaContent(
   // of a cell we haven't processed yet.
   cellInserts.sort((a, b) => b.index - a.index)
 
-  await docs.documents.batchUpdate({
+  await writeGoogleDoc(docs, {
     documentId,
     requestBody: {
       requests: cellInserts.map((c) => ({ insertText: { location: { index: c.index }, text: c.text } })),

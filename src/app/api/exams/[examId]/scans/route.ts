@@ -7,6 +7,8 @@ import { examScanAuditEvents, examScanUploads } from '@/db/schema'
 import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { archivePrivateScan } from '@/lib/scan-ingest/privateDriveArchive'
 import { enqueueLocalScanProcessing } from '@/lib/scan-ingest/enqueueLocalScan'
+import { enqueueExpectedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
+import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { inspectScanFile, newStagingObjectKey, resolveStagingPath, ScanFileValidationError, ScanStagingConfigurationError, stageScanFile } from '@/lib/scan-ingest/scanFile'
 
 export const runtime = 'nodejs'
@@ -158,6 +160,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
     })
     // Queue immediately after durable archival. The scan does not depend on a
     // second browser action, so closing the tab cannot strand an upload.
+    if (exam.examKind === 'prova') {
+      await enqueueExpectedSolo(examId, exam.generationPayload as ExamGenerationResult, currentUser.id).catch(() => {
+        console.warn('[solo] falha ao enfileirar prova após upload', { examId })
+      })
+    }
     let attempt
     try {
       attempt = await enqueueLocalScanProcessing({
