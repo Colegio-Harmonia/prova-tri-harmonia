@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanReadings, examScanUploads, examSheetAssignments } from '@/db/schema'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { planSheetPages } from '@/lib/scan-sheets/sheetLayout'
 import { queueDiscursiveTranscriptions } from '@/lib/scan-ingest/transcriptionQueue'
@@ -26,6 +26,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   if (!parsed.success) return NextResponse.json({ error: 'Aluno inválido.' }, { status: 400 })
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error
+  const locked = archivedResultsLockedResponse(access.exam)
+  if (locked) return locked
   const [upload, correction, assignment] = await Promise.all([
     db.query.examScanUploads.findFirst({ where: and(eq(examScanUploads.id, uploadId), eq(examScanUploads.examId, examId)) }),
     db.query.examCorrections.findFirst({ where: and(eq(examCorrections.id, parsed.data.correctionId), eq(examCorrections.examId, examId)) }),

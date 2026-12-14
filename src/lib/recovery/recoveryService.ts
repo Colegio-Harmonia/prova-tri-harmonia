@@ -265,19 +265,30 @@ async function missedBimestersByStudent(round: Round, viewer: Viewer, presentBim
 async function chapterEvidenceByStudent(round: Round, viewer: Viewer, plannedCodes: Set<string>) {
   const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
   const bimesters = periodBimesters(round)
+  // O conteúdo da prova não vem junto de cada correção (uma turma repetiria o
+  // mesmo JSON dezenas de vezes): é carregado uma vez por prova, depois.
   const rows = await db.select({
+    examId: generatedExams.id,
     subject: generatedExams.subject,
     bimester: generatedExams.bimester,
-    generationPayload: generatedExams.generationPayload,
     answers: examCorrections.answers,
     classroomStudentId: examCorrections.classroomStudentId,
   }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params)))
   const subject = canonicalSubject(round.subject)
+  const relevant = rows.filter((row): row is typeof row & { classroomStudentId: string; bimester: number } =>
+    Boolean(row.classroomStudentId) && row.bimester != null && canonicalSubject(row.subject) === subject
+    && (!bimesters || bimesters.includes(row.bimester)))
+  const examIds = [...new Set(relevant.map((row) => row.examId))]
+  const payloads = examIds.length
+    ? await db.select({ id: generatedExams.id, generationPayload: generatedExams.generationPayload }).from(generatedExams).where(inArray(generatedExams.id, examIds))
+    : []
+  const questionsByExam = new Map(payloads.map((exam) => [
+    exam.id,
+    new Map(((exam.generationPayload as ExamGenerationResult).questions ?? []).map((question) => [question.number, question])),
+  ]))
   const byStudent = new Map<string, ChapterEvidence[]>()
-  for (const row of rows) {
-    if (!row.classroomStudentId || row.bimester == null || canonicalSubject(row.subject) !== subject) continue
-    if (bimesters && !bimesters.includes(row.bimester)) continue
-    const questions = new Map(((row.generationPayload as ExamGenerationResult).questions ?? []).map((question) => [question.number, question]))
+  for (const row of relevant) {
+    const questions = questionsByExam.get(row.examId) ?? new Map<number, ExamGenerationResult['questions'][number]>()
     const answers = Array.isArray(row.answers) ? row.answers as CorrectionAnswer[] : []
     for (const answer of answers) {
       const question = questions.get(answer.questionNumber)

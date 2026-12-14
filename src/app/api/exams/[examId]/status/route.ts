@@ -11,6 +11,7 @@ import { isStaffSuperuser } from '@/lib/auth/roles'
 import { isSelfManagedActivity } from '@/lib/exams/activityWorkflow'
 import { SheetAssignmentsSnapshotError, snapshotSheetAssignments } from '@/lib/scan-sheets/sheetAssignments'
 import { enqueuePontuarProvaJob } from '@/lib/queue/enqueue'
+import { archivedResultsLockedResponse } from '@/lib/corrections/authorize'
 import { enqueueExpectedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
 
 const bodySchema = z.object({
@@ -65,6 +66,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
 
   const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, examId) })
   if (!exam) return NextResponse.json({ error: 'Prova não encontrada' }, { status: 404 })
+  // Prova arquivada é só leitura: restaurar antes de mudar o status.
+  const locked = archivedResultsLockedResponse(exam)
+  if (locked) return locked
 
   const transition = TRANSITIONS[action]
   const isCoordenacao = isStaffSuperuser(currentUser.role)

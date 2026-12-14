@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanReadings, examScanUploads, examSheetAssignments } from '@/db/schema'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { enqueuePontuarProvaJob } from '@/lib/queue/enqueue'
@@ -23,6 +23,8 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ examId:
   if (!Number.isFinite(examId) || !Number.isFinite(uploadId)) return NextResponse.json({ error: 'ID inválido.' }, { status: 400 })
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error
+  const locked = archivedResultsLockedResponse(access.exam)
+  if (locked) return locked
 
   let requestedAssignmentId: number | null = null
   try {

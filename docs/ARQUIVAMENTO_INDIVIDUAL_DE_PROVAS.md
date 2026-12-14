@@ -68,12 +68,32 @@ Na prática:
   a nota TRI). Desempenho, domínio, trajetória, Teia, página do aluno na turma
   e diagnóstico da recuperação **não filtram por arquivamento**. Não adicionar
   `archived_at IS NULL` em consulta de resultado.
-- Prova arquivada fica só para leitura: corrigir, marcar falta, **excluir
-  correção** e **Limpar scans** recusam (409, `archivedResultsLockedResponse`
-  em `src/lib/corrections/authorize.ts`; `purgeExamScanData` também recusa).
+- Prova arquivada fica só para leitura. A trava é uma só,
+  `src/lib/exams/archivedExamLock.ts`; nas rotas, `archivedResultsLockedResponse`
+  (`src/lib/corrections/authorize.ts`) responde 409. **Todo código novo que
+  grava em `exam_corrections` precisa passar por ela.** Ver a tabela abaixo.
 - Prova regular arquivada continua valendo para saber quem dá aula da
   disciplina na turma (`teachesRecoverySubject`): arquivar o ano não tira do
   professor a correção da recuperação.
+
+### O que a prova arquivada recusa
+
+| Onde | O que acontece |
+|---|---|
+| Corrigir, marcar falta | recusa (`canCorrectExam`) |
+| Excluir correção, Limpar scans | 409 |
+| Sugestão de nota por IA, importar alunos, pedir transcrição | 409 |
+| Associar scan, substituir duplicado, revisar leitura | 409 |
+| Descartar scan ligado a aluno | 409 (scan solto, sem aluno, pode sair) |
+| Mudar status da prova | 409: restaurar antes |
+| Scan que chega depois | página fica em revisão com `SCAN_EXAM_ARCHIVED`, sem leitura e sem gravar |
+| Arquivada durante a leitura do scan | a leitura fica para revisão com `SCAN_EXAM_ARCHIVED`; a correção não muda |
+| OCR de discursiva (fila e job) | não entra na fila; job pendente não chama o OCR e marca `SCAN_EXAM_ARCHIVED` |
+| Congelar roster / folha de recuperação | recusa (não cria correção) |
+| Pontuação (`pontuar_prova`) | nota já gravada não muda; só pontua quem ainda não tinha nota |
+| `scripts/recalculate-tri-scores.ts` | pula notas gravadas de arquivadas; `INCLUDE_ARCHIVED=true` recalcula, só com decisão da coordenação |
+| `scripts/purge_exam_scan_data.py` | recusa |
+| Lançar nota no Classroom | **permitido**: só lê o resultado |
 
 ## Autoria e motivo (migration 0071)
 

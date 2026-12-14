@@ -13,6 +13,7 @@ import {
   pedagogicalClassifications,
 } from '@/db/schema'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
+import { ArchivedExamLockedError } from '@/lib/exams/archivedExamLock'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 
 export type PurgeExamScanResult = {
@@ -45,7 +46,7 @@ export async function purgeExamScanData(examId: number): Promise<PurgeExamScanRe
     })
     if (!exam) throw new Error(`Prova ${examId} não encontrada.`)
     // Mesma trava da rota: resultado de prova arquivada é permanente.
-    if (exam.archivedAt) throw new Error(`Prova ${examId} está arquivada: os resultados dos alunos ficam preservados. Restaure a prova antes de limpar os scans.`)
+    if (exam.archivedAt) throw new ArchivedExamLockedError(examId)
 
     const uploads = await tx.query.examScanUploads.findMany({
       where: eq(examScanUploads.examId, examId),

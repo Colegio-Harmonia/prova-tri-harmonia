@@ -151,6 +151,9 @@ describe.skipIf(!pgliteInstalled())('arquivamento do ano letivo (Postgres real)'
     const performance2026 = await performanceBody('c@x', '?academicYear=2026')
     const professorPerformance = await performanceBody('p@x')
     const recoveryDiagnosis = await diagnosis()
+    // Valor do cálculo anterior (conteúdo lido junto de cada correção); o atual
+    // carrega o conteúdo uma vez por prova e precisa dar o mesmo diagnóstico.
+    expect(JSON.parse(recoveryDiagnosis)).toEqual([["S1", {"weak": [{"code": "EF07MA01", "description": "Habilidade EF07MA01", "masteryPercent": 25, "itemCount": 4}, {"code": "CAP-1", "description": "Geometria", "masteryPercent": 0, "itemCount": 3, "chapterRowIndex": 1}, {"code": "FALTOU-2BIM", "description": "Faltou à prova do 2º bimestre: entra todo o conteúdo planejado do bimestre.", "masteryPercent": null, "itemCount": 0, "missedBimester": 2}], "insufficient": []}], ["S2", {"weak": [], "insufficient": []}]])
     const teacherQueue = await authorize.listAssignedRecoveryCorrections(TEACHER.id)
     expect(performance.status).toBe(200)
     expect(teacherQueue.map((row) => row.examId)).toEqual([16])

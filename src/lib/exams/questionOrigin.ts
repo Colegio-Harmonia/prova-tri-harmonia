@@ -25,6 +25,9 @@ export function isOriginalBankImage(question: ExamQuestion): boolean {
   try { return new URL(image.sourceUrl).pathname === '/api/v1/questoes/aleatoria' } catch { return false }
 }
 
+// O painel inicial (api/stats/dashboard) aplica esta regra só com source,
+// image, acervoRef e enemBankRef de cada questão: ao ler outro campo aqui,
+// inclua-o também naquela consulta.
 export function isQuestionImageApproved(question: ExamQuestion): question is ExamQuestion & { image: NonNullable<ExamQuestion['image']> } {
   return Boolean(question.image && (question.image.approved || isOriginalBankImage(question)))
 }

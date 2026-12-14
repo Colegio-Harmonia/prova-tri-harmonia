@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanReadings, examSheetAssignments } from '@/db/schema'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import type { CorrectionAnswer } from '@/types/correction'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
 
@@ -24,6 +24,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ examId:
   if (!parsed.success) return NextResponse.json({ error: 'Parâmetros inválidos.' }, { status: 400 })
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error
+  const locked = archivedResultsLockedResponse(access.exam)
+  if (locked) return locked
   const reading = await db.query.examScanReadings.findFirst({ where: eq(examScanReadings.id, readingId) })
   const page = reading ? await db.query.examScanPages.findFirst({ where: eq(examScanPages.id, reading.pageId) }) : null
   const assignment = page?.sheetAssignmentId ? await db.query.examSheetAssignments.findFirst({ where: and(eq(examSheetAssignments.id, page.sheetAssignmentId), eq(examSheetAssignments.examId, examId)) }) : null

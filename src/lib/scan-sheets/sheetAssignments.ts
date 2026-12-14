@@ -5,6 +5,7 @@ import { examCorrections, examSheetAssignments } from '@/db/schema'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { isInsufficientScopeError, listStudentsInCourse } from '@/lib/classroom/classroomClient'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
+import { ARCHIVED_RESULTS_LOCKED_MESSAGE } from '@/lib/exams/archivedExamLock'
 import { CURRENT_SHEET_LAYOUT, planSheetPages } from './sheetLayout'
 
 export const SNAPSHOTABLE_SHEET_STATUSES = ['aprovado', 'impresso'] as const
@@ -28,6 +29,7 @@ type SnapshotExam = {
   status: string
   classroomCourseId: string | null
   generationPayload: unknown
+  archivedAt?: Date | null
 }
 
 /**
@@ -51,6 +53,8 @@ export async function snapshotSheetAssignments({
   if (!SNAPSHOTABLE_SHEET_STATUSES.includes(exam.status as (typeof SNAPSHOTABLE_SHEET_STATUSES)[number])) {
     throw new SheetAssignmentsSnapshotError(409, 'snapshot_not_allowed', 'O roster só pode ser congelado para uma prova aprovada ou já marcada como impressa.')
   }
+  // Congelar o roster cria correções: prova arquivada é só leitura.
+  if (exam.archivedAt) throw new SheetAssignmentsSnapshotError(409, 'exam_archived', ARCHIVED_RESULTS_LOCKED_MESSAGE)
   if (!exam.classroomCourseId) {
     throw new SheetAssignmentsSnapshotError(409, 'classroom_course_required', 'Vincule uma turma do Classroom antes de congelar o roster.')
   }

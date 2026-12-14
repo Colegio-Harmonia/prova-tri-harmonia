@@ -30,11 +30,20 @@ arquivados nem ocultados** junto com a prova. Regras em
   cada uma das correções. Contrato de "Limpar scans" ganhou o caso arquivado.
 - No `main`, antes desta mudança, 4 testes de
   `regenerate-question/route.test.ts` já falhavam (não relacionados).
-- Próximos ciclos propostos (não feitos): painel `/api/stats/dashboard` lê o
-  payload de todas as provas a cada visita; Desempenho sem ano carrega todos
-  os anos de uma vez; diagnóstico por capítulo da recuperação repete o payload
-  por correção; não existe "ano letivo vigente" (o código usa o ano do
-  relógio); histórico do aluno só inclui `exam_kind = 'prova'`.
+- **Ciclo 2 (mesmo branch):** a prova arquivada virou só leitura em todo
+  lugar que grava resultado: 8 rotas, leitor de scan, OCR, roster, folha de
+  recuperação, pontuação e os dois scripts (tabela em
+  `ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`). Nota gravada de prova arquivada não
+  é recalculada; lançar nota no Classroom continua permitido.
+- **Painel inicial** (`/api/stats/dashboard`): contagens feitas no PostgreSQL;
+  só sobem os totais e, das questões com imagem, os campos da regra de imagem
+  aprovada. Teste compara com o cálculo anterior nos mesmos dados.
+- **Diagnóstico da recuperação**: conteúdo da prova carregado uma vez por
+  prova, não por correção. Saída conferida idêntica à do código anterior.
+- Próximo ciclo proposto (não feito): "ano letivo vigente" definido pela
+  coordenação (hoje o código usa o ano do relógio; em janeiro prova nova sai
+  como 2027) e Desempenho/painel abrindo no ano vigente. Histórico do aluno só
+  inclui `exam_kind = 'prova'`.
 
 ## Redação manuscrita — 14/12/2026
 

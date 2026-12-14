@@ -2,71 +2,102 @@ import { isQuestionImageApproved } from '@/lib/exams/questionOrigin'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
-import { asc, gt } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import { generatedExams } from '@/db/schema'
-import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
+import type { ExamQuestion } from '@/lib/gemini/examSchema'
 import { SEGMENT_LABELS } from '@/config/subjects'
 import type { Segment } from '@/types/exam'
 import { BLOOM_LEVELS } from '@/lib/gemini/examSchema'
 
 /**
- * Provas em lotes, só com as colunas do painel. Carregar todas de uma vez
- * (payload completo das ~1.400 provas, ~250 MB de heap por visita) derrubava o
- * web por falta de memória quando duas pessoas abriam o painel juntas (14/12/2026).
+ * As contagens são feitas pelo PostgreSQL. Antes, cada visita trazia o
+ * conteúdo inteiro de todas as provas (~1.400) só para contar questões; em
+ * 14/12/2026 isso derrubou o web por memória e virou leitura em lotes, mas
+ * ainda transferia todo o conteúdo. Agora só sobem os totais e, das questões
+ * com imagem, os campos que isQuestionImageApproved lê.
  */
-const DASHBOARD_BATCH = 100
 
-async function* examBatches() {
-  let lastId = 0
-  for (;;) {
-    const batch = await db.select({
-      id: generatedExams.id,
-      status: generatedExams.status,
-      segment: generatedExams.segment,
-      gradeYear: generatedExams.gradeYear,
-      subject: generatedExams.subject,
-      generationPayload: generatedExams.generationPayload,
-    }).from(generatedExams).where(gt(generatedExams.id, lastId)).orderBy(asc(generatedExams.id)).limit(DASHBOARD_BATCH)
-    if (!batch.length) return
-    yield batch
-    lastId = batch[batch.length - 1]!.id
-  }
+// Cada questão da prova vira uma linha `q`. Conteúdo sem lista de questões
+// conta como prova sem questões, como no cálculo anterior.
+const questionRows = sql`${generatedExams} CROSS JOIN LATERAL jsonb_array_elements(
+  CASE WHEN jsonb_typeof(${generatedExams.generationPayload} -> 'questions') = 'array'
+    THEN ${generatedExams.generationPayload} -> 'questions' ELSE '[]'::jsonb END
+) AS q(value)`
+
+/** Mesmo critério de "verdadeiro" do JavaScript (`if (q.campo)`). */
+function truthy(value: SQL) {
+  return sql`(CASE jsonb_typeof(${value})
+    WHEN 'boolean' THEN (${value})::text = 'true'
+    WHEN 'string' THEN (${value}) #>> '{}' <> ''
+    WHEN 'number' THEN (${value})::text::numeric <> 0
+    WHEN 'object' THEN true
+    WHEN 'array' THEN true
+    ELSE false END)`
 }
+
+const question = (key: string) => sql`(q.value -> ${sql.raw(`'${key}'`)})`
+
+// Referências ao acervo/ENEM só importam por existirem: o conteúdo (que pode
+// ser grande) não precisa sair do banco.
+const presence = (key: string) => sql`CASE WHEN jsonb_typeof(${question(key)}) = 'object' THEN '{}'::jsonb ELSE ${question(key)} END`
 
 export async function GET() {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
+
+  const [groups, [questionTotals], bloomRows, imageRows] = await Promise.all([
+    db.select({
+      status: generatedExams.status,
+      segment: generatedExams.segment,
+      gradeYear: generatedExams.gradeYear,
+      subject: generatedExams.subject,
+      total: sql<number>`count(*)::int`,
+    }).from(generatedExams)
+      .groupBy(generatedExams.status, generatedExams.segment, generatedExams.gradeYear, generatedExams.subject)
+      .orderBy(sql`min(${generatedExams.id})`),
+    db.select({
+      totalQuestions: sql<number>`count(*)::int`,
+      bnccMapped: sql<number>`(count(*) FILTER (WHERE ${question('bnccStatus')} = '"mapeado"'::jsonb))::int`,
+      questionsNeedingImage: sql<number>`(count(*) FILTER (WHERE ${truthy(question('needsImage'))}))::int`,
+    }).from(questionRows),
+    db.select({
+      level: sql<string>`q.value ->> 'bloomLevel'`,
+      total: sql<number>`count(*)::int`,
+    }).from(questionRows)
+      .where(truthy(question('bloomLevel')))
+      .groupBy(sql`q.value ->> 'bloomLevel'`)
+      .orderBy(sql`min(${generatedExams.id})`),
+    db.select({
+      question: sql<ExamQuestion>`jsonb_build_object(
+        'source', ${question('source')},
+        'image', ${question('image')},
+        'acervoRef', ${presence('acervoRef')},
+        'enemBankRef', ${presence('enemBankRef')}
+      )`,
+    }).from(questionRows)
+      .where(truthy(question('image'))),
+  ])
 
   let total = 0
   const byStatus: Record<string, number> = { rascunho: 0, atribuido: 0, em_andamento: 0, revisao_concluida: 0, aprovado: 0, impresso: 0, aplicado: 0, corrigido: 0 }
   const bySegment: Record<Segment, number> = { 'anos-iniciais': 0, 'anos-finais': 0, 'ensino-medio': 0 }
   const byGrade: Record<string, number> = {}
   const bySubject: Record<string, number> = {}
-  const bloomCounts: Record<string, number> = Object.fromEntries(BLOOM_LEVELS.map((l) => [l, 0]))
-
-  let totalQuestions = 0
-  let bnccMapped = 0
-  let questionsNeedingImage = 0
-  let imagesApproved = 0
-
-  for await (const rows of examBatches()) for (const row of rows) {
-    total++
-    byStatus[row.status] = (byStatus[row.status] ?? 0) + 1
-    bySegment[row.segment] = (bySegment[row.segment] ?? 0) + 1
-
+  for (const row of groups) {
+    total += row.total
+    byStatus[row.status] = (byStatus[row.status] ?? 0) + row.total
+    bySegment[row.segment] = (bySegment[row.segment] ?? 0) + row.total
     const gradeLabel = `${row.gradeYear}º ano`
-    byGrade[gradeLabel] = (byGrade[gradeLabel] ?? 0) + 1
-    bySubject[row.subject] = (bySubject[row.subject] ?? 0) + 1
-
-    const payload = row.generationPayload as ExamGenerationResult
-    for (const q of payload?.questions ?? []) {
-      totalQuestions++
-      if (q.bnccStatus === 'mapeado') bnccMapped++
-      if (q.bloomLevel) bloomCounts[q.bloomLevel] = (bloomCounts[q.bloomLevel] ?? 0) + 1
-      if (q.needsImage) questionsNeedingImage++
-      if (isQuestionImageApproved(q)) imagesApproved++
-    }
+    byGrade[gradeLabel] = (byGrade[gradeLabel] ?? 0) + row.total
+    bySubject[row.subject] = (bySubject[row.subject] ?? 0) + row.total
   }
+
+  const bloomCounts: Record<string, number> = Object.fromEntries(BLOOM_LEVELS.map((l) => [l, 0]))
+  for (const row of bloomRows) bloomCounts[row.level] = (bloomCounts[row.level] ?? 0) + row.total
+
+  const totalQuestions = questionTotals?.totalQuestions ?? 0
+  const bnccMapped = questionTotals?.bnccMapped ?? 0
+  const imagesApproved = imageRows.filter((row) => isQuestionImageApproved(row.question)).length
 
   return NextResponse.json({
     total,
@@ -79,7 +110,7 @@ export async function GET() {
     bloomCounts,
     totalQuestions,
     bnccMappedPct: totalQuestions ? Math.round((bnccMapped / totalQuestions) * 100) : 0,
-    questionsNeedingImage,
+    questionsNeedingImage: questionTotals?.questionsNeedingImage ?? 0,
     imagesApproved,
   })
 }

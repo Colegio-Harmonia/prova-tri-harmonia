@@ -4,6 +4,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/db/client'
 import { generatedExams, recoveryRounds, recoveryStudents, users } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
+import { ARCHIVED_RESULTS_LOCKED_MESSAGE } from '@/lib/exams/archivedExamLock'
 
 export const CORRECTABLE_STATUSES = ['aplicado', 'parcialmente_corrigida', 'corrigido']
 
@@ -12,11 +13,11 @@ export function canCorrectExam(exam: Pick<typeof generatedExams.$inferSelect, 'e
     (exam.examKind === 'recuperacao' && exam.status === 'impresso'))
 }
 
-export const ARCHIVED_RESULTS_LOCKED_MESSAGE = 'Prova arquivada: os resultados dos alunos ficam preservados e não podem ser apagados nem zerados. Restaure a prova para alterar.'
+export { ARCHIVED_RESULTS_LOCKED_MESSAGE }
 
 /**
  * Resultado de aluno é permanente (histórico da vida escolar). Em prova
- * arquivada nenhuma rota pode apagar correção nem voltar correções a pendente.
+ * arquivada nenhuma rota altera correção, status ou scan ligado a aluno.
  */
 export function archivedResultsLockedResponse(exam: Pick<typeof generatedExams.$inferSelect, 'archivedAt'>) {
   return exam.archivedAt ? NextResponse.json({ error: ARCHIVED_RESULTS_LOCKED_MESSAGE }, { status: 409 }) : null
