@@ -236,8 +236,9 @@ async function missedBimestersByStudent(round: Round, viewer: Viewer, presentBim
     .where(and(
       eq(examCorrections.attendanceStatus, 'ausente'),
       isNotNull(examCorrections.classroomStudentId),
+      // Prova regular arquivada continua valendo: arquivar só tira a prova da
+      // lista ativa, nunca o resultado (nem a falta) do aluno.
       eq(generatedExams.examKind, 'prova'),
-      isNull(generatedExams.archivedAt),
       eq(generatedExams.academicYear, round.academicYear),
       eq(generatedExams.segment, round.segment),
       eq(generatedExams.gradeYear, round.gradeYear),
@@ -270,7 +271,7 @@ async function chapterEvidenceByStudent(round: Round, viewer: Viewer, plannedCod
     generationPayload: generatedExams.generationPayload,
     answers: examCorrections.answers,
     classroomStudentId: examCorrections.classroomStudentId,
-  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params), isNull(generatedExams.archivedAt)))
+  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params)))
   const subject = canonicalSubject(round.subject)
   const byStudent = new Map<string, ChapterEvidence[]>()
   for (const row of rows) {
@@ -374,7 +375,7 @@ async function enqueueStudentExam(round: Round, recoveryStudentId: number, conte
 
 /** Prova substituída ou de aluno removido sai das listas sem apagar histórico. */
 async function archiveExam(examId: number | null) {
-  if (examId) await db.update(generatedExams).set({ archivedAt: new Date() }).where(eq(generatedExams.id, examId))
+  if (examId) await db.update(generatedExams).set({ archivedAt: new Date(), archiveReason: 'recuperacao_substituida' }).where(eq(generatedExams.id, examId))
 }
 
 /**
@@ -539,7 +540,7 @@ export async function archivePublishedRecoveryExam(round: Round, studentId: numb
     if (!student.contentPlan.length) throw new RecoveryError('A matriz anterior não está disponível para retomar a conferência.', 422)
 
     const now = new Date()
-    await tx.update(generatedExams).set({ archivedAt: now }).where(eq(generatedExams.id, examId))
+    await tx.update(generatedExams).set({ archivedAt: now, archivedBy: viewer.id, archiveReason: 'recuperacao_substituida' }).where(eq(generatedExams.id, examId))
     await tx.update(recoveryStudents).set({
       status: 'planejado', examId: null, jobId: null, aeeAdaptation: null, normalReviewHash: null, updatedAt: now,
     }).where(eq(recoveryStudents.id, studentId))

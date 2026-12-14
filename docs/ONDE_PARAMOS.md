@@ -2,8 +2,39 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 14/12/2026 — arquivamento do ano letivo com resultados permanentes (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
+
+## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
+
+Pedido do usuário: poder arquivar as provas de 2026 para limpar a visão ativa,
+com a regra de que **resultados, notas TRI e histórico do aluno nunca são
+arquivados nem ocultados** junto com a prova. Regras em
+[`ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`](ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md).
+
+- **Migration `0071_exam_archive_metadata.sql`** (aditiva: `archived_by`,
+  `archive_reason` em `generated_exams`). **Não aplicada em nenhum banco.**
+  Aplicar antes de publicar este código.
+- **Arquivadas › Arquivar um ano letivo** (só Coordenação/Direção): prévia,
+  confirmação digitada (`ARQUIVAR 2026`), auditoria em `administrative_audit`
+  e "Desfazer" que devolve só o lote do ano. Fica de fora quem ainda tem
+  trabalho: correção em andamento e prova de recuperação de lote não arquivado.
+- **Resultados blindados:** em prova arquivada, excluir correção e "Limpar
+  scans" passam a recusar (409). A recuperação passou a considerar provas
+  regulares arquivadas no diagnóstico (capítulo e faltas) e para saber quem dá
+  aula da disciplina — antes, arquivar 2026 tiraria do professor a correção da
+  recuperação de 2026 e apagaria evidência do diagnóstico.
+- Testes: 8 de integração com Postgres real (PGlite) comparando correções,
+  nota TRI, domínio, Desempenho (coordenação e professor) e diagnóstico da
+  recuperação antes e depois de arquivar 2026; checado que o teste falha sem
+  cada uma das correções. Contrato de "Limpar scans" ganhou o caso arquivado.
+- No `main`, antes desta mudança, 4 testes de
+  `regenerate-question/route.test.ts` já falhavam (não relacionados).
+- Próximos ciclos propostos (não feitos): painel `/api/stats/dashboard` lê o
+  payload de todas as provas a cada visita; Desempenho sem ano carrega todos
+  os anos de uma vez; diagnóstico por capítulo da recuperação repete o payload
+  por correção; não existe "ano letivo vigente" (o código usa o ano do
+  relógio); histórico do aluno só inclui `exam_kind = 'prova'`.
 
 ## Redação manuscrita — 14/12/2026
 

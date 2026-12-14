@@ -213,6 +213,15 @@ export type AssessmentKind = (typeof ASSESSMENT_KINDS)[number]
 export const SCORING_METHODS = ['percentual', 'tri'] as const
 export type ScoringMethod = (typeof SCORING_METHODS)[number]
 
+// Por que a prova saiu da visão ativa (migration 0071). Arquivar NUNCA oculta
+// resultado: correções, notas TRI e histórico do aluno continuam valendo em
+// todos os relatórios. Ver docs/ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md.
+// - manual: botão Arquivar de uma prova;
+// - encerramento_ano_letivo: arquivamento em lote de um ano letivo;
+// - recuperacao_substituida: prova de recuperação trocada ou de aluno removido.
+export const EXAM_ARCHIVE_REASONS = ['manual', 'encerramento_ano_letivo', 'recuperacao_substituida'] as const
+export type ExamArchiveReason = (typeof EXAM_ARCHIVE_REASONS)[number]
+
 export const generatedExams = pgTable('generated_exams', {
   id: serial('id').primaryKey(),
   createdBy: integer('created_by').references(() => users.id).notNull(),
@@ -278,7 +287,10 @@ export const generatedExams = pgTable('generated_exams', {
   classroomCourseWorkId: text('classroom_coursework_id'),
   // Arquivamento operacional compartilhado: quando uma prova é arquivada,
   // ela sai da visão normal de todos os envolvidos e vai para Arquivadas.
+  // Só a prova sai de vista: os resultados dela continuam nos relatórios.
   archivedAt: timestamp('archived_at'),
+  archivedBy: integer('archived_by').references(() => users.id, { onDelete: 'set null' }),
+  archiveReason: text('archive_reason', { enum: EXAM_ARCHIVE_REASONS }),
 })
 
 // Legado de arquivamento individual. Mantido somente para preservar registros

@@ -8,7 +8,7 @@ import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import type { CorrectionAnswer } from '@/types/correction'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { enqueueObservedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
-import { canCorrectExam, loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, canCorrectExam, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { enqueuePontuarProvaJob } from '@/lib/queue/enqueue'
 import { updateExamCorrectionStatus } from '@/lib/corrections/updateExamCorrectionStatus'
 import { normalizeAiGrade, questionMaxGrade } from '@/lib/corrections/gradeNormalization'
@@ -270,6 +270,8 @@ export async function DELETE(
   // ou professor da turma/materia da recuperacao (inclusive AEE).
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error
+  const locked = archivedResultsLockedResponse(access.exam)
+  if (locked) return locked
 
   await db.delete(examCorrections).where(and(eq(examCorrections.id, correctionId), eq(examCorrections.examId, examId)))
   return NextResponse.json({ ok: true })

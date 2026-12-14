@@ -12,6 +12,19 @@ export function canCorrectExam(exam: Pick<typeof generatedExams.$inferSelect, 'e
     (exam.examKind === 'recuperacao' && exam.status === 'impresso'))
 }
 
+export const ARCHIVED_RESULTS_LOCKED_MESSAGE = 'Prova arquivada: os resultados dos alunos ficam preservados e não podem ser apagados nem zerados. Restaure a prova para alterar.'
+
+/**
+ * Resultado de aluno é permanente (histórico da vida escolar). Em prova
+ * arquivada nenhuma rota pode apagar correção nem voltar correções a pendente.
+ */
+export function archivedResultsLockedResponse(exam: Pick<typeof generatedExams.$inferSelect, 'archivedAt'>) {
+  return exam.archivedAt ? NextResponse.json({ error: ARCHIVED_RESULTS_LOCKED_MESSAGE }, { status: 409 }) : null
+}
+
+// Prova regular arquivada continua provando que o professor dá aula da
+// disciplina na turma: arquivar o ano não pode tirar dele a correção da
+// recuperação daquele ano.
 const teachingExam = alias(generatedExams, 'teaching_exam')
 
 function teachesRecoverySubject(userId: number) {
@@ -21,7 +34,6 @@ function teachesRecoverySubject(userId: number) {
     eq(teachingExam.classroomCourseId, recoveryRounds.classroomCourseId),
     eq(teachingExam.academicYear, recoveryRounds.academicYear),
     sql`lower(trim(${teachingExam.subject})) = lower(trim(${recoveryRounds.subject}))`,
-    isNull(teachingExam.archivedAt),
   )))
 }
 

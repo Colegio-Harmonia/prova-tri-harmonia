@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/auth/auth'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { purgeExamScanData } from '@/lib/scan-ingest/purgeExamScanData'
 
 export const runtime = 'nodejs'
@@ -18,6 +18,10 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ examId
 
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error!
+  // Limpar scans volta as correções para pendente: em prova arquivada isso
+  // apagaria resultado de aluno, que é permanente.
+  const locked = archivedResultsLockedResponse(access.exam)
+  if (locked) return locked
 
   let body: unknown
   try {

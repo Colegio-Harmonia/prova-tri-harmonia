@@ -41,9 +41,11 @@ export async function purgeExamScanData(examId: number): Promise<PurgeExamScanRe
   return db.transaction(async (tx) => {
     const exam = await tx.query.generatedExams.findFirst({
       where: eq(generatedExams.id, examId),
-      columns: { id: true, generationPayload: true },
+      columns: { id: true, generationPayload: true, archivedAt: true },
     })
     if (!exam) throw new Error(`Prova ${examId} não encontrada.`)
+    // Mesma trava da rota: resultado de prova arquivada é permanente.
+    if (exam.archivedAt) throw new Error(`Prova ${examId} está arquivada: os resultados dos alunos ficam preservados. Restaure a prova antes de limpar os scans.`)
 
     const uploads = await tx.query.examScanUploads.findMany({
       where: eq(examScanUploads.examId, examId),

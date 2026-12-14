@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/auth/auth', () => ({ auth: mocks.auth }))
-vi.mock('@/lib/corrections/authorize', () => ({ loadExamAndAuthorize: mocks.loadExamAndAuthorize }))
+vi.mock('@/lib/corrections/authorize', async (importOriginal) => ({
+  archivedResultsLockedResponse: (await importOriginal<typeof import('@/lib/corrections/authorize')>()).archivedResultsLockedResponse,
+  loadExamAndAuthorize: mocks.loadExamAndAuthorize,
+}))
 vi.mock('@/lib/scan-ingest/purgeExamScanData', () => ({ purgeExamScanData: mocks.purgeExamScanData }))
 
 import { DELETE } from './route'
@@ -54,5 +57,18 @@ describe('limpeza de scans da prova', () => {
     })
     expect(mocks.loadExamAndAuthorize).toHaveBeenCalledWith(261, 'coord@colegioharmonia.com.br')
     expect(mocks.purgeExamScanData).toHaveBeenCalledWith(261)
+  })
+
+  it('recusa em prova arquivada: o resultado dos alunos é permanente', async () => {
+    mocks.loadExamAndAuthorize.mockResolvedValue({
+      currentUser: { id: 9, role: 'coordenacao' },
+      exam: { id: 261, archivedAt: new Date('2026-12-14T12:00:00Z') },
+    })
+
+    const response = await DELETE(request('CONFIRMO'), params())
+
+    expect(response.status).toBe(409)
+    await expect(response.json()).resolves.toEqual({ error: expect.stringContaining('Prova arquivada') })
+    expect(mocks.purgeExamScanData).not.toHaveBeenCalled()
   })
 })

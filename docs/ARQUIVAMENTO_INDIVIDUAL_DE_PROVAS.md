@@ -55,3 +55,59 @@ O rollback de código remove a interface e as consultas. A migration é
 aditiva; para remover dados de preferência apenas se houver decisão explícita,
 excluir a tabela em uma migration reversa planejada. Nunca apagar provas para
 “desarquivar”.
+
+## Resultados nunca são arquivados (14/12/2026)
+
+Regra do usuário: arquivar tira a **prova** da visão ativa; **resultados,
+notas TRI e histórico de desempenho do aluno nunca são arquivados nem
+ocultados** e acompanham o aluno durante toda a vida escolar.
+
+Na prática:
+
+- Arquivar não escreve em `exam_corrections` (nem em `score_result`, onde fica
+  a nota TRI). Desempenho, domínio, trajetória, Teia, página do aluno na turma
+  e diagnóstico da recuperação **não filtram por arquivamento**. Não adicionar
+  `archived_at IS NULL` em consulta de resultado.
+- Prova arquivada fica só para leitura: corrigir, marcar falta, **excluir
+  correção** e **Limpar scans** recusam (409, `archivedResultsLockedResponse`
+  em `src/lib/corrections/authorize.ts`; `purgeExamScanData` também recusa).
+- Prova regular arquivada continua valendo para saber quem dá aula da
+  disciplina na turma (`teachesRecoverySubject`): arquivar o ano não tira do
+  professor a correção da recuperação.
+
+## Autoria e motivo (migration 0071)
+
+`generated_exams.archived_by` e `archive_reason`:
+
+| `archive_reason` | Quem grava |
+|---|---|
+| `manual` | botão Arquivar da prova (`POST /api/exams/:id/archive`) |
+| `encerramento_ano_letivo` | arquivamento em lote do ano letivo |
+| `recuperacao_substituida` | prova de recuperação trocada ou de aluno removido |
+| nulo | arquivada antes da 0071 (motivo desconhecido) |
+
+Restaurar uma prova (`DELETE /api/exams/:id/archive`) limpa os três campos.
+
+## Arquivamento em lote do ano letivo
+
+Tela **Arquivadas › Arquivar um ano letivo**, só Coordenação/Direção.
+Código em `src/lib/exams/academicYearArchive.ts`; API em
+`/api/admin/academic-year-archive`:
+
+- `GET` — situação por ano; com `?academicYear=2026`, a prévia.
+- `POST {academicYear, confirmation: "ARQUIVAR 2026"}` — arquiva numa
+  transação, recalculando a lista no momento do clique, e grava
+  `academic_year_archived` em `administrative_audit` com os IDs.
+- `DELETE {academicYear}` — desfaz só o lote (`archive_reason =
+  'encerramento_ano_letivo'`); provas arquivadas à mão continuam arquivadas.
+  Grava `academic_year_restored`.
+
+Ficam ativas (prova arquivada não pode mais ser corrigida):
+
+- status `aplicado`/`parcialmente_corrigida` ou com correção pendente de aluno
+  presente;
+- prova de recuperação cujo lote (`recovery_rounds`) não está arquivado.
+
+Rodar de novo depois que essas terminarem arquiva só o que faltou. A tela
+Arquivadas lista só `exam_kind = 'prova'`; atividades, reforços e
+recuperações arquivadas pelo lote voltam pelo "Desfazer".
