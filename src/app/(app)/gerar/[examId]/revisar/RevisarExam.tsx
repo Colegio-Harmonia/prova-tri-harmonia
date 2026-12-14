@@ -22,7 +22,7 @@ import PublishToClassroom from './PublishToClassroom'
 import ActivityClassroomResults from './ActivityClassroomResults'
 import SheetAssignmentsPanel from './SheetAssignmentsPanel'
 import { downloadSheetAssignments } from './downloadSheetAssignments'
-import { canFinalizeOwnActivity, canMarkOwnActivityApplied } from '@/lib/exams/activityWorkflow'
+import { canFinalizeOwnActivity, canMarkOwnActivityApplied, canMarkOwnActivityPrinted, usesPrintedAnswerSheets } from '@/lib/exams/activityWorkflow'
 import { questionImageUrl } from '@/lib/images/questionImageUrl'
 import type { IllustrationAnalysis, IllustrationRecommendation } from '@/lib/illustrations/recommendations'
 import { diagnosticsForQuestion, humanReviewDiagnostics } from '@/lib/exams/qualityDiagnostics'
@@ -69,10 +69,11 @@ type ExamRow = {
   classroomCourseId: string | null
   classroomCourseWorkId: string | null
   formEditUrl: string | null
+  usesClassroomForm?: boolean
 }
 
 type UserOption = { id: number; name: string; email: string; role: string }
-type Action = 'atribuir' | 'confirmar_prova_parcial' | 'iniciar_revisao' | 'aprovar_prova' | 'concluir_revisao' | 'aprovar' | 'marcar_impresso' | 'marcar_aplicado' | 'marcar_corrigido' | 'finalizar_atividade' | 'finalizar_atividade_parcial' | 'marcar_atividade_aplicada'
+type Action = 'atribuir' | 'confirmar_prova_parcial' | 'iniciar_revisao' | 'aprovar_prova' | 'concluir_revisao' | 'aprovar' | 'marcar_impresso' | 'marcar_aplicado' | 'marcar_corrigido' | 'finalizar_atividade' | 'finalizar_atividade_parcial' | 'marcar_atividade_impressa' | 'marcar_atividade_aplicada'
 
 const IMAGE_SOURCE_LABELS: Record<string, string> = {
   busca: 'Encontrada (Wikimedia Commons)',
@@ -442,20 +443,22 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
         setError(data.message ?? data.error ?? 'Erro ao atualizar status.')
         return
       }
-      if (action === 'marcar_impresso' && Array.isArray(data.readySheetAssignmentIds) && data.readySheetAssignmentIds.length > 0) {
+      const isPrintAction = action === 'marcar_impresso' || action === 'marcar_atividade_impressa'
+      const printedLabel = action === 'marcar_atividade_impressa' ? 'A atividade' : 'A prova'
+      if (isPrintAction && Array.isArray(data.readySheetAssignmentIds) && data.readySheetAssignmentIds.length > 0) {
         try {
           await downloadSheetAssignments(examId, data.readySheetAssignmentIds)
           setActionMessage(`${data.readySheetAssignmentIds.length} ${data.readySheetAssignmentIds.length === 1 ? 'cartão-resposta foi baixado' : 'cartões-resposta foram baixados'} para impressão.`)
         } catch (reason) {
           const detail = reason instanceof Error ? reason.message : 'Não foi possível baixar os cartões-resposta.'
-          postTransitionError = `A prova foi marcada como impressa, mas ${detail} Você pode baixar as fichas na seção “Folhas de resposta”.`
+          postTransitionError = `${printedLabel} foi marcada como impressa, mas ${detail} Você pode baixar as fichas na seção “Folhas de resposta”.`
         }
-      } else if (action === 'marcar_impresso' && exam?.classroomCourseId) {
-        setActionMessage('A prova foi marcada como impressa. Não há novos cartões-resposta para baixar.')
+      } else if (isPrintAction && exam?.classroomCourseId) {
+        setActionMessage(`${printedLabel} foi marcada como impressa. Não há novos cartões-resposta para baixar.`)
       }
       await load()
       if (postTransitionError) setError(postTransitionError)
-      if (action === 'marcar_impresso' && exam?.provaDocUrl && printWindow) {
+      if (isPrintAction && exam?.provaDocUrl && printWindow) {
         printWindow.location.assign(exam.provaDocUrl)
       }
     } catch {
@@ -471,7 +474,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
     // bloqueie a prova. Ela só recebe o documento depois de o servidor
     // preparar os cartões; em caso de falha, a aba é fechada.
     const printWindow = exam?.provaDocUrl ? window.open('', '_blank') : null
-    void handleTransition('marcar_impresso', undefined, printWindow)
+    void handleTransition(exam?.examKind === 'atividade' ? 'marcar_atividade_impressa' : 'marcar_impresso', undefined, printWindow)
   }
 
   if (loading) return <p className="text-sm text-neutral-500">Carregando…</p>
@@ -491,7 +494,11 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
   const canActOnOwnStep = exam.examKind !== 'recuperacao' && (isCoordenacao || isAssignee || isOwnActivity)
   const canAddQuestion = !usesWholeExamEngine && exam.examKind === 'prova' && ['rascunho', 'atribuido', 'em_revisao', 'revisao_concluida'].includes(exam.status) && (canActOnOwnStep || exam.createdBy === currentUserId)
   const canFinalizeActivity = canFinalizeOwnActivity(exam, currentUserId, isCoordenacao)
-  const canMarkActivityApplied = canMarkOwnActivityApplied(exam, currentUserId, isCoordenacao)
+  const usesClassroomForm = Boolean(exam.usesClassroomForm)
+  const canMarkActivityApplied = canMarkOwnActivityApplied(exam, currentUserId, isCoordenacao, usesClassroomForm)
+  const canMarkActivityPrinted = canMarkOwnActivityPrinted(exam, currentUserId, isCoordenacao, usesClassroomForm)
+  // Prova e atividade impressa: cartão-resposta, scan e correção aqui.
+  const printedAnswerSheets = usesPrintedAnswerSheets(exam, usesClassroomForm)
   const pendingReviewItems = reviewPendingItems(payload)
   const generationProgress = payload.metadata.generationProgress
   const partialGenerationProgress = generationProgress?.complete === false ? generationProgress : null
@@ -600,6 +607,16 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
             </button>
           )}
 
+          {canMarkActivityPrinted && (
+            <button
+              onClick={handlePrint}
+              disabled={transitioning}
+              className="rounded bg-harmonia-green px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {transitioning ? 'Preparando impressão…' : exam.classroomCourseId ? 'Imprimir atividade e cartões' : 'Imprimir atividade'}
+            </button>
+          )}
+
           {canMarkActivityApplied && (
             <button
               onClick={() => handleTransition('marcar_atividade_aplicada')}
@@ -620,17 +637,17 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
             </button>
           )}
 
-          {((exam.examKind === 'prova' && canActOnOwnStep && ['aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status))
+          {((printedAnswerSheets && canActOnOwnStep && ['aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status))
             || (exam.examKind === 'recuperacao' && ['impresso', 'aplicado', 'parcialmente_corrigida', 'corrigido'].includes(exam.status))) && (
             <Link
               href={`/gerar/${examId}/corrigir`}
               className="min-h-10 whitespace-nowrap rounded border border-harmonia-green px-4 py-2 text-sm font-medium text-harmonia-green"
             >
-              Corrigir provas dos alunos
+              {exam.examKind === 'atividade' ? 'Corrigir atividades dos alunos' : 'Corrigir provas dos alunos'}
             </Link>
           )}
 
-          {(exam.examKind === 'reforco_enem' || exam.examKind === 'atividade') && ['aprovado', 'impresso', 'aplicado', 'corrigido'].includes(exam.status) && (
+          {(exam.examKind === 'reforco_enem' || (exam.examKind === 'atividade' && usesClassroomForm)) && ['aprovado', 'impresso', 'aplicado', 'corrigido'].includes(exam.status) && (
             <PublishToClassroom
               examId={exam.id}
               linkedCourseId={exam.classroomCourseId}
@@ -644,7 +661,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
         </div>
       </div>
 
-      {exam.examKind !== 'recuperacao' && <ReviewProgress status={exam.status} examKind={exam.examKind} />}
+      {exam.examKind !== 'recuperacao' && <ReviewProgress status={exam.status} examKind={exam.examKind} printed={printedAnswerSheets} />}
 
       {error && <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
@@ -657,7 +674,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
         </section>
       )}
 
-      {exam.examKind === 'prova' && ['aprovado', 'impresso'].includes(exam.status) && (
+      {printedAnswerSheets && ['aprovado', 'impresso'].includes(exam.status) && (
         <SheetAssignmentsPanel
           examId={examId}
           classroomCourseId={exam.classroomCourseId}
@@ -665,7 +682,7 @@ export default function RevisarExam({ examId, currentUserRole, currentUserId, re
         />
       )}
 
-      {exam.examKind === 'atividade' && Boolean(exam.classroomCourseWorkId) && (
+      {exam.examKind === 'atividade' && usesClassroomForm && Boolean(exam.classroomCourseWorkId) && (
         <ActivityClassroomResults examId={examId} />
       )}
 

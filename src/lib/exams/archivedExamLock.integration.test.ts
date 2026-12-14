@@ -139,7 +139,7 @@ describe.skipIf(!pgliteInstalled())('prova arquivada é só leitura (Postgres re
     const before = await resultsSnapshot()
     const attempt = snapshotSheetAssignments({
       examId: EXAM,
-      exam: { status: 'aprovado', classroomCourseId: 'C1', generationPayload: payload, archivedAt: new Date() },
+      exam: { examKind: 'prova', status: 'aprovado', classroomCourseId: 'C1', generationPayload: payload, archivedAt: new Date() },
       currentUserId: 1,
       googleAccessToken: 'token',
     })

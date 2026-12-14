@@ -4,27 +4,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   authorizeExamAccess: vi.fn(),
-  findResponsibleTeacher: vi.fn(),
-  createActivityForm: vi.fn(),
+  findSync: vi.fn(),
   listMyCourses: vi.fn(),
+  exportDocAsPdf: vi.fn(),
+  createCourseWorkWithMaterial: vi.fn(),
 }))
 
 vi.mock('@/auth/auth', () => ({ auth: mocks.auth }))
 vi.mock('@/lib/exams/authorizeExamAccess', () => ({ authorizeExamAccess: mocks.authorizeExamAccess }))
 vi.mock('@/db/client', () => ({
-  db: { query: { users: { findFirst: mocks.findResponsibleTeacher } } },
+  db: { query: { activityClassroomSyncs: { findFirst: mocks.findSync } }, execute: vi.fn().mockResolvedValue([]), update: vi.fn() },
 }))
-vi.mock('@/lib/forms/activityForm', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/lib/forms/activityForm')>(),
-  activityFormEditUrl: (formId: string) => `https://docs.google.com/forms/d/${formId}/edit`,
-  createActivityForm: mocks.createActivityForm,
-  deleteActivityForm: vi.fn(),
-  shareActivityFormWithTeacher: vi.fn(),
-}))
+vi.mock('@/lib/docs/exportPdf', () => ({ exportDocAsPdf: mocks.exportDocAsPdf }))
 vi.mock('@/lib/classroom/classroomClient', () => ({
-  createCourseWorkWithForm: vi.fn(),
   createCourseWorkWithLinkMaterial: vi.fn(),
-  createCourseWorkWithMaterial: vi.fn(),
+  createCourseWorkWithMaterial: mocks.createCourseWorkWithMaterial,
   deleteCourseWork: vi.fn(),
   isInsufficientScopeError: vi.fn(),
   listMyCourses: mocks.listMyCourses,
@@ -32,8 +26,6 @@ vi.mock('@/lib/classroom/classroomClient', () => ({
 }))
 
 import { POST } from './route'
-import { ActivityFormCreationError } from '@/lib/forms/activityForm'
-import { isInsufficientScopeError, summarizeClassroomApiError } from '@/lib/classroom/classroomClient'
 
 const activity = {
   id: 75,
@@ -52,35 +44,32 @@ function request() {
   return new NextRequest('http://test.local/api/exams/75/publish-classroom', { method: 'POST', body: JSON.stringify({}) })
 }
 
-describe('publicação de atividade com Form', () => {
+// Desde 14/12/2026 a atividade FI/FII é impressa com cartão-resposta: o
+// Classroom recebe só a nota, lançada na tela de correção.
+describe('publicação de atividade no Classroom', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.auth.mockResolvedValue({ user: { email: 'coordenacao@colegioharmonia.com.br' }, googleAccessToken: 'token' })
     mocks.authorizeExamAccess.mockResolvedValue({ currentUser: { id: 1 }, exam: activity })
-    mocks.findResponsibleTeacher.mockResolvedValue({ email: 'tamires@colegioharmonia.com.br' })
   })
 
-  it('exige nova autorização do Drive antes de criar um Form que precisará ser compartilhado', async () => {
-    const response = await POST(request(), { params: Promise.resolve({ examId: '75' }) })
+  it('não cria Google Forms para atividade nova', async () => {
+    mocks.findSync.mockResolvedValue(undefined)
+    const response = (await POST(request(), { params: Promise.resolve({ examId: '75' }) }))!
 
-    if (!response) throw new Error('Rota não devolveu resposta.')
-    expect(response.status).toBe(403)
-    await expect(response.json()).resolves.toEqual({ error: 'reauth_required', stage: 'share_form_with_teacher' })
-    expect(mocks.createActivityForm).not.toHaveBeenCalled()
+    expect(response.status).toBe(422)
+    await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('cartão-resposta') })
+    expect(mocks.listMyCourses).not.toHaveBeenCalled()
+    expect(mocks.exportDocAsPdf).not.toHaveBeenCalled()
+    expect(mocks.createCourseWorkWithMaterial).not.toHaveBeenCalled()
+  })
+
+  it('atividade já publicada no Forms continua abrindo o próprio Form', async () => {
+    mocks.findSync.mockResolvedValue({ formId: 'form-9', courseWorkId: 'cw-9' })
+    const response = (await POST(request(), { params: Promise.resolve({ examId: '75' }) }))!
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ courseWorkId: 'cw-9', formEditUrl: 'https://docs.google.com/forms/d/form-9/edit', alreadyPublished: true })
     expect(mocks.listMyCourses).not.toHaveBeenCalled()
   })
-  it('preserva a causa do Google e informa a etapa real que falhou', async () => {
-    mocks.auth.mockResolvedValue({ user: { email: 'coordenacao@colegioharmonia.com.br' }, googleAccessToken: 'token', googleScopes: 'https://www.googleapis.com/auth/drive.file' })
-    mocks.listMyCourses.mockResolvedValue([{ id: 'course-1' }])
-    const cause = { response: { status: 400 } }
-    mocks.createActivityForm.mockRejectedValue(new ActivityFormCreationError('add_form_questions', cause))
-    vi.mocked(isInsufficientScopeError).mockReturnValue(false)
-    vi.mocked(summarizeClassroomApiError).mockReturnValue({ httpStatus: 400, googleStatus: 'INVALID_ARGUMENT', reason: null })
-    const response = await POST(request(), { params: Promise.resolve({ examId: '75' }) })
-    if (!response) throw new Error('Rota não devolveu resposta.')
-    expect(response.status).toBe(502)
-    await expect(response.json()).resolves.toMatchObject({ stage: 'add_form_questions', provider: { httpStatus: 400 } })
-    expect(summarizeClassroomApiError).toHaveBeenCalledWith(cause)
-  })
-
 })

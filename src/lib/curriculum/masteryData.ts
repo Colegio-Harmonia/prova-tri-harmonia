@@ -2,13 +2,18 @@
 // domínio individual (Bloco 4) e à trajetória do aluno/turma (Bloco 6).
 // Mantém num lugar só o escopo de acesso: professor só vê provas atribuídas
 // a ele; coordenação/direção veem tudo (ou filtram por professor).
+//
+// Desde 14/12/2026 a atividade impressa também é evidência de aprendizagem:
+// teia, domínio e trajetória usam `LEARNING_EVIDENCE_KINDS`. Recuperação,
+// painel e médias seguem só com provas (`RESULT_EVIDENCE_KINDS`, o padrão).
 
-import { and, eq, inArray, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { curriculumPlans, curriculumPlanSkills, curriculumPlanUnits, curriculumPlanVersions, examCorrections, generatedExams } from '@/db/schema'
 import { isStaffSuperuser, type UserRole } from '@/lib/auth/roles'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
+import { currentBimester } from '@/lib/exams/currentBimester'
 import type { CorrectionAnswer } from '@/types/correction'
 import type { Segment } from '@/types/exam'
 import type { MasteryEvidenceItem, MasteryScope, PlannedMasterySkill } from './studentMastery'
@@ -16,6 +21,8 @@ import type { MasteryEvidenceItem, MasteryScope, PlannedMasterySkill } from './s
 export type EvidenceWithContext = MasteryEvidenceItem & {
   /** Identificador estável do aluno: id do Classroom quando existe, senão o nome. */
   studentKey: string
+  /** Prova ou atividade impressa: a teia mostra quantas questões vieram de cada uma. */
+  source: 'prova' | 'atividade'
   /** Data de referência da avaliação (aplicação > correção > criação), ISO. */
   assessedAt: string
 }
@@ -31,12 +38,18 @@ export function scopeKey(scope: MasteryScope) {
 
 type Viewer = { id: number; role: UserRole | string }
 
+/** Resultados oficiais (recuperação, painel, médias): só provas. */
+export const RESULT_EVIDENCE_KINDS = ['prova'] as const
+/** Aprendizagem (teia, domínio, trajetória): provas e atividades impressas. */
+export const LEARNING_EVIDENCE_KINDS = ['prova', 'atividade'] as const
+export type EvidenceKind = (typeof LEARNING_EVIDENCE_KINDS)[number]
+
 /** Filtros aceitos via query string; `studentId`/`student` restringem a um aluno. */
-export function evidenceConditions(viewer: Viewer, params: URLSearchParams): SQL[] {
+export function evidenceConditions(viewer: Viewer, params: URLSearchParams, kinds: readonly EvidenceKind[] = RESULT_EVIDENCE_KINDS): SQL[] {
   const conditions: SQL[] = [
     eq(examCorrections.status, 'revisado'),
     eq(examCorrections.attendanceStatus, 'presente'),
-    eq(generatedExams.examKind, 'prova'),
+    kinds.length === 1 ? eq(generatedExams.examKind, kinds[0]) : inArray(generatedExams.examKind, [...kinds]),
   ]
   if (!isStaffSuperuser(viewer.role as UserRole)) conditions.push(eq(generatedExams.assignedTo, viewer.id))
   else if (params.get('assignedTo')) conditions.push(eq(generatedExams.assignedTo, Number(params.get('assignedTo'))))
@@ -54,7 +67,11 @@ export function evidenceConditions(viewer: Viewer, params: URLSearchParams): SQL
   if (gradeYear) conditions.push(eq(generatedExams.gradeYear, Number(gradeYear)))
   if (segment) conditions.push(eq(generatedExams.segment, segment as Segment))
   if (academicYear) conditions.push(eq(generatedExams.academicYear, Number(academicYear)))
-  if (bimester) conditions.push(eq(generatedExams.bimester, Number(bimester)))
+  // Atividade sem bimestre ganha o da habilidade no Planejamento (loadEvidence
+  // refaz o recorte por bimestre depois de resolver cada habilidade).
+  if (bimester) conditions.push(kinds.includes('atividade')
+    ? or(eq(generatedExams.bimester, Number(bimester)), and(eq(generatedExams.examKind, 'atividade'), isNull(generatedExams.bimester)))!
+    : eq(generatedExams.bimester, Number(bimester)))
   if (classroomCourseId) conditions.push(eq(generatedExams.classroomCourseId, classroomCourseId))
   if (examId) conditions.push(eq(generatedExams.id, Number(examId)))
   if (classroomStudentId) conditions.push(eq(examCorrections.classroomStudentId, classroomStudentId))
@@ -84,9 +101,44 @@ async function loadEvidenceQuestions(examIds: number[]) {
   return byExam
 }
 
-export async function loadEvidence(conditions: SQL[]): Promise<{ evidence: EvidenceWithContext[]; scopes: Map<string, MasteryScope> }> {
+type PlanContext = Omit<MasteryScope, 'bimester'>
+function planContextKey(context: PlanContext) {
+  return `${context.academicYear}:${context.segment}:${context.gradeYear}:${canonicalSubject(context.subject)}`
+}
+
+/**
+ * Bimestre de uma habilidade trabalhada em atividade sem bimestre. Vale o
+ * bimestre em que ela está no Planejamento; se ela aparece em mais de um, o
+ * da data de aplicação, senão o planejado mais recente antes dela (retomada),
+ * senão o primeiro planejado (antecipação). Fora do Planejamento, vale a data.
+ */
+export function activitySkillBimester(plannedBimesters: readonly number[] | undefined, assessedAt: Date): number {
+  const fromDate = currentBimester(assessedAt)
+  if (!plannedBimesters?.length || plannedBimesters.includes(fromDate)) return fromDate
+  const earlier = plannedBimesters.filter((bimester) => bimester < fromDate)
+  return earlier.length ? Math.max(...earlier) : Math.min(...plannedBimesters)
+}
+
+/** Bimestres planejados de cada habilidade, por ano/segmento/série/disciplina. */
+async function loadPlannedBimesters(contexts: PlanContext[]) {
+  const byCode = new Map<string, number[]>()
+  if (!contexts.length) return byCode
+  const keys = new Set(contexts.map(planContextKey))
+  const planned = await loadPlannedSkills([...new Set(contexts.map((context) => context.academicYear))], (plan) => (keys.has(planContextKey(plan)) ? plan : null))
+  for (const skill of planned) {
+    const key = `${planContextKey(skill)}:${skill.code.trim().toUpperCase()}`
+    const bimesters = byCode.get(key) ?? []
+    if (!bimesters.includes(skill.bimester)) bimesters.push(skill.bimester)
+    byCode.set(key, bimesters)
+  }
+  return byCode
+}
+
+/** `bimester`: recorte pedido na tela, refeito depois de resolver o bimestre das atividades. */
+export async function loadEvidence(conditions: SQL[], options: { bimester?: number | null } = {}): Promise<{ evidence: EvidenceWithContext[]; scopes: Map<string, MasteryScope> }> {
   const corrections = await db.select({
     examId: generatedExams.id,
+    examKind: generatedExams.examKind,
     academicYear: generatedExams.academicYear,
     segment: generatedExams.segment,
     gradeYear: generatedExams.gradeYear,
@@ -101,14 +153,20 @@ export async function loadEvidence(conditions: SQL[]): Promise<{ evidence: Evide
   }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...conditions))
 
   const questionsByExam = await loadEvidenceQuestions([...new Set(corrections.map((correction) => correction.examId))])
+  const activityWithoutBimester = (correction: (typeof corrections)[number]) => !correction.bimester && correction.examKind === 'atividade'
+  const plannedBimesters = await loadPlannedBimesters(corrections.filter(activityWithoutBimester))
   const evidence: EvidenceWithContext[] = []
   const scopes = new Map<string, MasteryScope>()
   for (const correction of corrections) {
-    if (!correction.bimester) continue
-    const scope = { academicYear: correction.academicYear, segment: correction.segment, gradeYear: correction.gradeYear, subject: correction.subject, bimester: correction.bimester }
-    scopes.set(scopeKey(scope), scope)
+    // Prova sem bimestre segue fora: não há como situá-la no ano.
+    if (!correction.bimester && !activityWithoutBimester(correction)) continue
+    const context = { academicYear: correction.academicYear, segment: correction.segment, gradeYear: correction.gradeYear, subject: correction.subject }
     const studentKey = correction.classroomStudentId ? `classroom:${correction.classroomStudentId}` : `nome:${correction.studentName}`
-    const assessedAt = (correction.appliedAt ?? correction.correctedAt ?? correction.createdAt).toISOString()
+    const assessedDate = correction.appliedAt ?? correction.correctedAt ?? correction.createdAt
+    const assessedAt = assessedDate.toISOString()
+    const source: EvidenceKind = correction.examKind === 'atividade' ? 'atividade' : 'prova'
+    // Avaliação com bimestre marca o recorte mesmo sem questão mapeada (como antes).
+    if (correction.bimester && (!options.bimester || correction.bimester === options.bimester)) scopes.set(scopeKey({ ...context, bimester: correction.bimester }), { ...context, bimester: correction.bimester })
     const questions = questionsByExam.get(correction.examId) ?? new Map<number, EvidenceQuestion>()
     const answers = Array.isArray(correction.answers) ? correction.answers as CorrectionAnswer[] : []
     for (const answer of answers) {
@@ -120,7 +178,13 @@ export async function loadEvidence(conditions: SQL[]): Promise<{ evidence: Evide
       const possiblePoints = questionMaxGrade({ weight: answer.weight ?? question.weight })
       const earnedPoints = answer.type === 'objetiva' ? (answer.isCorrect ? possiblePoints : 0) : Math.min(Math.max(answer.finalGrade ?? 0, 0), possiblePoints)
       const codes = [...new Set((question.bnccCodes ?? []).map((code) => code.trim().toUpperCase()).filter(Boolean))]
-      for (const code of codes) evidence.push({ ...scope, code, description: question.bnccSummary ?? null, examId: correction.examId, questionNumber: answer.questionNumber, earnedPoints, possiblePoints, studentKey, assessedAt })
+      for (const code of codes) {
+        const bimester = correction.bimester ?? activitySkillBimester(plannedBimesters.get(`${planContextKey(context)}:${code}`), assessedDate)
+        if (options.bimester && bimester !== options.bimester) continue
+        const scope = { ...context, bimester }
+        scopes.set(scopeKey(scope), scope)
+        evidence.push({ ...scope, code, description: question.bnccSummary ?? null, examId: correction.examId, questionNumber: answer.questionNumber, earnedPoints, possiblePoints, studentKey, assessedAt, source })
+      }
     }
   }
   return { evidence, scopes }

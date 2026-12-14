@@ -45,7 +45,8 @@ function reasonForDisabled(completion: Completion | null, exam: Exam | null) {
   return ''
 }
 
-export default function ReturnGradesCard({ examId }: { examId: number }) {
+export default function ReturnGradesCard({ examId, examKind = 'prova' }: { examId: number; examKind?: string }) {
+  const noun = examKind === 'atividade' ? 'atividade' : 'prova'
   const [exam, setExam] = useState<Exam | null>(null)
   const [completion, setCompletion] = useState<Completion | null>(null)
   const [loading, setLoading] = useState(true)
@@ -156,7 +157,7 @@ export default function ReturnGradesCard({ examId }: { examId: number }) {
         <div className="flex min-w-0 items-start gap-3">
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-harmonia-green text-action-primary-foreground shadow-sm" aria-hidden="true"><CloudUpload size={22} /></div>
           <div>
-            <h2 id="return-grades-title" className="text-base font-semibold text-content-primary">Notas da prova no Google Classroom</h2>
+            <h2 id="return-grades-title" className="text-base font-semibold text-content-primary">Notas da {noun} no Google Classroom</h2>
             <p className="mt-1 max-w-2xl text-sm text-content-secondary">Conclua todas as correções ou marque os alunos ausentes. Depois, importe as notas para a turma em escala de 0 a 100.</p>
           </div>
         </div>
@@ -181,7 +182,7 @@ export default function ReturnGradesCard({ examId }: { examId: number }) {
         )}
       </div>
 
-      <div className="mt-5 grid gap-2 sm:grid-cols-4" aria-label="Resumo da conclusão da prova">
+      <div className="mt-5 grid gap-2 sm:grid-cols-4" aria-label={`Resumo da conclusão da ${noun}`}>
         <div className="rounded-xl border border-border bg-surface/80 px-3 py-2.5"><p className="text-xs text-content-muted">Alunos</p><p className="mt-0.5 text-lg font-semibold text-content-primary">{loading ? '—' : completion?.expected ?? 0}</p></div>
         <div className="rounded-xl border border-border bg-surface/80 px-3 py-2.5"><p className="text-xs text-content-muted">Corrigidos</p><p className="mt-0.5 text-lg font-semibold text-content-primary">{loading ? '—' : completion?.reviewed ?? 0}</p></div>
         <div className="rounded-xl border border-border bg-surface/80 px-3 py-2.5"><p className="text-xs text-content-muted">Ausentes</p><p className="mt-0.5 text-lg font-semibold text-content-primary">{loading ? '—' : completion?.absent ?? 0}</p></div>

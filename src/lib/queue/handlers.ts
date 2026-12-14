@@ -27,6 +27,7 @@ import { scoringMethodForQuestions } from '@/lib/scoring/scoringPolicy'
 import { initializeJobItems, saveItemProgress, setJobItemStage } from '@/lib/queue/jobProgress'
 import { persistGeneratedQuestionClassifications } from '@/lib/pedagogical/generatedQuestionClassificationService'
 import { linkRecoveryExam } from '@/lib/recovery/recoveryService'
+import { ACTIVITY_OBJECTIVE_PERCENTAGE } from '@/lib/exams/activityPrintLimits'
 
 // Handlers de execução por tipo de job. O worker chama executeJob() e trata
 // sucesso/falha de forma uniforme — cada handler só precisa validar o
@@ -327,6 +328,8 @@ async function executeGerarAtividade(job: ClaimedJob): Promise<JobExecutionResul
     bimester: payload.bimester,
     questionCount: payload.questionCount,
     enemBankQuestionIds: [],
+    // Mesma proporção usada para limitar as objetivas ao cartão-resposta.
+    objectivePercentage: ACTIVITY_OBJECTIVE_PERCENTAGE,
     assessmentKind: 'padrao',
     examKind: 'atividade',
     bnccCodes: payload.bnccCodes,

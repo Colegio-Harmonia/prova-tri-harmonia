@@ -133,6 +133,21 @@ describe('gerarAtividadeJobPayloadSchema', () => {
     expect(legacy.pedagogicalIntent).toBe('formativa')
   })
 
+  // A atividade é impressa com o cartão-resposta (até 15 objetivas) e sai com
+  // 70% de objetivas: 22 questões dão 15 objetivas, 23 dariam 16.
+  it('limita a quantidade de questões ao que cabe no cartão-resposta', () => {
+    const activity = { ...baseActivity, segment: 'anos-finais' as const, gradeYear: 6 }
+    expect(gerarAtividadeJobPayloadSchema.safeParse({ ...activity, questionCount: 22 }).success).toBe(true)
+    const tooMany = gerarAtividadeJobPayloadSchema.safeParse({ ...activity, questionCount: 23 })
+    expect(tooMany.success).toBe(false)
+    expect(tooMany.error?.issues[0]).toMatchObject({ path: ['questionCount'], message: expect.stringContaining('15 objetivas') })
+  })
+
+  it('lote antigo de recuperação mantém o próprio limite', () => {
+    const recovery = { ...baseActivity, segment: 'anos-finais' as const, gradeYear: 6, questionCount: 30, recoveryStudentId: 7 }
+    expect(gerarAtividadeJobPayloadSchema.safeParse(recovery).success).toBe(true)
+  })
+
   it('aceita mais de 10 habilidades BNCC (sem teto artificial)', () => {
     const codes = ['EF08LP04', 'EF08LP11', 'EF09LP01', 'EF09LP04', 'EF09LP05', 'EF09LP07', 'EF09LP08', 'EF09LP10', 'EF09LP12', 'EF15LP08', 'EF67LP05', 'EF67LP31']
     expect(codes).toHaveLength(12)

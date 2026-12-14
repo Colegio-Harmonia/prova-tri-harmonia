@@ -76,7 +76,9 @@ export async function loadExamAndAuthorize(examId: number, userEmail: string) {
 
   const isCoordenacao = isStaffSuperuser(currentUser.role)
   const isAssignee = exam.assignedTo === currentUser.id
-  if (!isCoordenacao && !isAssignee &&
+  // A atividade é do professor que a criou: ele imprime, aplica e corrige.
+  const isOwnActivity = exam.examKind === 'atividade' && exam.createdBy === currentUser.id
+  if (!isCoordenacao && !isAssignee && !isOwnActivity &&
       !(exam.examKind === 'recuperacao' && !exam.archivedAt && await canCorrectAssignedRecovery(exam.id, currentUser.id))) {
     return { error: NextResponse.json({ error: 'Você não tem permissão pra corrigir essa prova.' }, { status: 403 }) } as const
   }

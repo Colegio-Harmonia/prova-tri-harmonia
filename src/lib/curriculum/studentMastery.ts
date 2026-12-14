@@ -47,6 +47,8 @@ export type MasteryEvidenceItem = MasteryScope & {
   questionNumber: number
   earnedPoints: number
   possiblePoints: number
+  /** Ausente equivale a prova (evidências anteriores às atividades impressas). */
+  source?: 'prova' | 'atividade'
 }
 
 export type StudentMasteryRow = MasteryScope & {
@@ -59,6 +61,8 @@ export type StudentMasteryRow = MasteryScope & {
   earnedPoints: number
   possiblePoints: number
   itemCount: number
+  /** Dos itens, quantos vieram de atividades impressas (o resto, de provas). */
+  activityItemCount: number
   assessmentCount: number
   level: MasteryLevel
   /** true quando o aproveitamento indicaria domínio, mas a amostra não sustenta essa conclusão. */
@@ -103,7 +107,7 @@ type Accumulator = StudentMasteryRow & { items: Set<string>; assessments: Set<nu
 
 export function calculateStudentMastery(plannedSkills: PlannedMasterySkill[], evidence: MasteryEvidenceItem[]): StudentMasteryRow[] {
   const merged = new Map<string, Accumulator>()
-  const blank = { masteryPercent: null, earnedPoints: 0, possiblePoints: 0, itemCount: 0, assessmentCount: 0, level: 'sem_evidencia' as MasteryLevel, limitedBySample: false }
+  const blank = { masteryPercent: null, earnedPoints: 0, possiblePoints: 0, itemCount: 0, activityItemCount: 0, assessmentCount: 0, level: 'sem_evidencia' as MasteryLevel, limitedBySample: false }
 
   for (const skill of plannedSkills) {
     const code = normalizeCode(skill.code)
@@ -126,6 +130,8 @@ export function calculateStudentMastery(plannedSkills: PlannedMasterySkill[], ev
       current.assessments.add(item.examId)
       current.earnedPoints += Math.min(Math.max(item.earnedPoints, 0), item.possiblePoints)
       current.possiblePoints += item.possiblePoints
+      // Mesmo peso da prova; só a contagem separa a origem.
+      if (item.source === 'atividade') current.activityItemCount += 1
     }
     if (!current.description && item.description) current.description = item.description
     merged.set(key, current)

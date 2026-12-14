@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { pedagogicalInterventions, users } from '@/db/schema'
-import { canonicalSubject, evidenceConditions, loadEvidence, loadPlannedSkills } from '@/lib/curriculum/masteryData'
+import { canonicalSubject, evidenceConditions, LEARNING_EVIDENCE_KINDS, loadEvidence, loadPlannedSkills } from '@/lib/curriculum/masteryData'
 import { buildTrajectory, TRAJECTORY_RULES } from '@/lib/curriculum/trajectory'
 
 // Trajetória anual (Bloco 6): de um aluno (`studentId` ou `student`) ou de
@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
   const scoped = new URLSearchParams(params)
   scoped.delete('bimester')
 
-  const { evidence, scopes } = await loadEvidence(evidenceConditions(currentUser, scoped))
+  // Provas e atividades impressas: a trajetória acompanha toda a aprendizagem registrada.
+  const { evidence, scopes } = await loadEvidence(evidenceConditions(currentUser, scoped, LEARNING_EVIDENCE_KINDS))
   const evaluatedGroups = new Map([...scopes.values()].map((scope) => [`${scope.academicYear}:${scope.segment}:${scope.gradeYear}:${canonicalSubject(scope.subject)}`, scope]))
   const years = [...new Set([...scopes.values()].map((scope) => scope.academicYear))]
   // Todos os bimestres planejados das disciplinas avaliadas, para a cobertura acumulada.

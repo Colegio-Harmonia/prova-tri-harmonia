@@ -4,7 +4,7 @@ import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { generatedExams, users } from '@/db/schema'
 import { enrichBnccDescriptions } from '@/lib/curriculum/bnccDescriptions'
-import { canonicalSubject, evidenceConditions, loadEvidence, loadPlannedSkills } from '@/lib/curriculum/masteryData'
+import { canonicalSubject, evidenceConditions, LEARNING_EVIDENCE_KINDS, loadEvidence, loadPlannedSkills } from '@/lib/curriculum/masteryData'
 import { approvedPrerequisitesFor } from '@/lib/curriculum/prerequisiteService'
 import { buildSkillNetwork, NETWORK_RULES } from '@/lib/curriculum/skillNetwork'
 import { calculateStudentMastery, MASTERY_RULES, type MasteryScope } from '@/lib/curriculum/studentMastery'
@@ -29,7 +29,8 @@ export async function GET(req: NextRequest) {
   // O bimestre não recorta a teia: ela mostra o ano para enxergar o que vem depois.
   const studentParams = new URLSearchParams(params)
   studentParams.delete('bimester')
-  const { evidence, scopes } = await loadEvidence(evidenceConditions(currentUser, studentParams))
+  // A teia usa provas e atividades impressas, com o mesmo peso por questão.
+  const { evidence, scopes } = await loadEvidence(evidenceConditions(currentUser, studentParams, LEARNING_EVIDENCE_KINDS))
   const contexts = new Set([...scopes.values()].map(contextKey))
   const years = [...new Set([...scopes.values()].map((scope) => scope.academicYear))]
   const grades = [...new Set([...scopes.values()].map((scope) => scope.gradeYear))]
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
   if (years.length) {
     const peerParams = new URLSearchParams(studentParams)
     for (const key of ['student', 'studentId', 'examId', 'classroomCourseId']) peerParams.delete(key)
-    const conditions = [...evidenceConditions(currentUser, peerParams), inArray(generatedExams.academicYear, years), inArray(generatedExams.gradeYear, grades)]
+    const conditions = [...evidenceConditions(currentUser, peerParams, LEARNING_EVIDENCE_KINDS), inArray(generatedExams.academicYear, years), inArray(generatedExams.gradeYear, grades)]
     peers = (await loadEvidence(conditions)).evidence.filter((item) => contexts.has(contextKey(item)))
   }
 

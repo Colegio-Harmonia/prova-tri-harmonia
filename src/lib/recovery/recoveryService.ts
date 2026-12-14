@@ -20,7 +20,7 @@ import { db } from '@/db/client'
 import { curriculumPlans, curriculumPlanVersions, examCorrections, generatedExams, generationJobs, recoveryRounds, recoveryStudents, users, type RecoveryContentPlanItem, type RecoveryRoundStatus, type RecoverySkill } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { calculateStudentMastery } from '@/lib/curriculum/studentMastery'
-import { canonicalSubject, evidenceConditions, loadEvidence } from '@/lib/curriculum/masteryData'
+import { canonicalSubject, evidenceConditions, loadEvidence, RESULT_EVIDENCE_KINDS } from '@/lib/curriculum/masteryData'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
 import type { CorrectionAnswer } from '@/types/correction'
 import { PLAN_VERSION_STATUS_FOR_GENERATION } from '@/lib/curriculum/planCurriculum'
@@ -273,7 +273,7 @@ async function chapterEvidenceByStudent(round: Round, viewer: Viewer, plannedCod
     bimester: generatedExams.bimester,
     answers: examCorrections.answers,
     classroomStudentId: examCorrections.classroomStudentId,
-  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params)))
+  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params, RESULT_EVIDENCE_KINDS)))
   const subject = canonicalSubject(round.subject)
   const relevant = rows.filter((row): row is typeof row & { classroomStudentId: string; bimester: number } =>
     Boolean(row.classroomStudentId) && row.bimester != null && canonicalSubject(row.subject) === subject
@@ -319,7 +319,8 @@ export async function diagnoseStudents(round: Round, viewer: Viewer, chapters?: 
   const units = chapters ?? await roundCurriculum(round).then((curriculum) => curriculum.chapters).catch(() => [] as RecoveryChapter[])
   const plannedCodes = new Set(units.flatMap((unit) => unit.codes.map((code) => code.toUpperCase())))
   const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
-  const { evidence } = await loadEvidence(evidenceConditions(viewer, params))
+  // Quem vai para a recuperação sai só das provas; atividade não entra (14/12/2026).
+  const { evidence } = await loadEvidence(evidenceConditions(viewer, params, RESULT_EVIDENCE_KINDS))
   const subject = canonicalSubject(round.subject)
   const ofSubject = evidence.filter((item) => canonicalSubject(item.subject) === subject && item.studentKey.startsWith('classroom:'))
   const presentBimesters = new Map<string, Set<number>>()

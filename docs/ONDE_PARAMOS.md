@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 14/12/2026 — arquivamento do ano letivo com resultados permanentes (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 14/12/2026 — arquivamento do ano letivo com resultados permanentes e atividade impressa na teia (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
@@ -46,7 +46,17 @@ arquivados nem ocultados** junto com a prova. Regras em
   de pré-requisitos não usa planejamento de ano futuro. Desempenho e painel
   abrem no vigente, com "Todos os anos letivos". Arquivar só ano encerrado.
   **Ao publicar: gravar 2026 em Configurações.**
-- Ainda não feito: histórico do aluno só inclui `exam_kind = 'prova'`.
+- **Ciclo 4 (mesmo branch): atividade impressa** (`docs/ATIVIDADES_REFORCO_
+  ENEM_AUTOGERIDAS.md`). A atividade FI/FII segue o caminho da prova:
+  finalizada → impressa (cartão com QR por aluno) → aplicada → scan → correção
+  → lançar notas no Classroom. O criador faz cada passo. Novas atividades não
+  criam mais Google Forms; as já publicadas no Forms seguem como estavam.
+  Máximo de 22 questões (15 objetivas no cartão). Teia, domínio e trajetória
+  passam a contar as questões de atividade com o mesmo peso da prova e mostram
+  a origem dos itens; recuperação, painel e médias seguem só com provas.
+  Sem migration. 10 testes de integração (PGlite), 12 mutações conferidas.
+- Ainda não feito (Ciclo 5 proposto): aba "Histórico" no relatório do aluno,
+  filtro por tipo em Arquivadas e nota oficial (TRI) no relatório.
 
 ## Redação manuscrita — 14/12/2026
 

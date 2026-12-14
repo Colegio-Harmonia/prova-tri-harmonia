@@ -143,7 +143,7 @@ export default function TrajectorySection({ query, title = 'Evolução ao longo 
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 className="font-semibold text-content-primary">{title}</h2>
-        <p className="mt-1 text-sm text-content-secondary">{data?.mode === 'turma' ? `${data.studentCount} aluno(s) com correção revisada. ` : ''}Aproveitamento ponderado pelo peso das questões, bimestre a bimestre.</p>
+        <p className="mt-1 text-sm text-content-secondary">{data?.mode === 'turma' ? `${data.studentCount} aluno(s) com correção revisada. ` : ''}Aproveitamento ponderado pelo peso das questões de provas e atividades impressas, bimestre a bimestre.</p>
       </div>
       {years.length > 1 && <select aria-label="Ano letivo da trajetória" value={selectedYear ?? ''} onChange={(event) => setYear(Number(event.target.value))} className="rounded border border-border bg-canvas px-2 py-1.5 text-sm print:hidden">{years.map((item) => <option key={item} value={item}>{item}</option>)}</select>}
     </div>
