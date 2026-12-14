@@ -82,4 +82,19 @@ describe.skipIf(!pgliteInstalled())('pré-requisitos curriculares (Postgres real
       { segment: 'anos-finais', gradeYear: 7, subject: 'Matemática' },
     ])
   })
+
+  it('o catálogo para no ano vigente: planejamento do próximo ano não entra', async () => {
+    const setCurrentYear = (year: number) => pg.query(`insert into application_settings (key, value, updated_by) values ('current_academic_year', $1, 1)
+      on conflict (key) do update set value = excluded.value`, [String(year)])
+    await setCurrentYear(2026)
+    const planning = await import('./planningService')
+    const { versionId } = await planning.createPlan(coord as never, { academicYear: 2027, segment: 'anos-finais', gradeYear: 7, subject: 'Matemática', bimester: 1 })
+    await planning.saveDraft(coord as never, versionId, [{ title: 'Rascunho de 2027', skills: [{ code: 'EF07MA99' }] }])
+    const catalog = async () => (await service.loadSkillCatalog('Matemática')).map((skill) => `${skill.gradeYear}:${skill.code}`).sort()
+    expect(await catalog()).toEqual(['6:EF06MA07', '7:EF07MA08', '7:EF07MA10'])
+
+    // Encerrado 2026, o planejamento de 2027 passa a valer para o 7º ano.
+    await setCurrentYear(2027)
+    expect(await catalog()).toEqual(['6:EF06MA07', '7:EF07MA99'])
+  })
 })

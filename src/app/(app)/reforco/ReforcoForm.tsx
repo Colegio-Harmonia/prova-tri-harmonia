@@ -23,7 +23,7 @@ const ENEM_QUESTION_YEARS = Array.from({ length: 17 }, (_, index) => 2025 - inde
 const fieldClassName = 'mt-1 min-h-10 w-full rounded border border-border bg-surface px-3 py-2 text-sm text-content-primary shadow-soft placeholder:text-content-muted transition-colors hover:border-border-strong focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/25'
 const labelClassName = 'text-sm font-semibold text-content-primary'
 
-export default function ReforcoForm() {
+export default function ReforcoForm({ currentYear }: { currentYear: number }) {
   const searchParams = useSearchParams()
   const requestedGrade = Number(searchParams.get('gradeYear'))
   const requestedSubject = searchParams.get('subject')
@@ -33,7 +33,7 @@ export default function ReforcoForm() {
   const [gradeYear, setGradeYear] = useState([1, 2, 3].includes(requestedGrade) ? requestedGrade : 3)
   const [subject, setSubject] = useState(requestedSubject && EM_SUBJECTS.includes(requestedSubject) ? requestedSubject : EM_SUBJECTS[0])
   const [classLabel, setClassLabel] = useState(studentName ? `Reforço — ${studentName}` : '')
-  const [academicYear, setAcademicYear] = useState(Number(searchParams.get('academicYear')) || new Date().getFullYear())
+  const [academicYear, setAcademicYear] = useState(Number(searchParams.get('academicYear')) || currentYear)
   const [enemQuestionYear, setEnemQuestionYear] = useState<number | ''>('')
   const [questionCount, setQuestionCount] = useState(15)
   const [skills, setSkills] = useState<SkillOption[]>([])

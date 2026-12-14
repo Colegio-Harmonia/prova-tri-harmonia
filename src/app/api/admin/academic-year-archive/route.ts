@@ -14,7 +14,9 @@ import {
   planAcademicYearArchive,
   restoreAcademicYear,
   type AcademicYearArchivePlan,
+  yearArchiveBlockedReason,
 } from '@/lib/exams/academicYearArchive'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 // Arquivamento em lote de um ano letivo. Só Coordenação/Direção. Arquiva as
 // provas; os resultados (correções, notas TRI, histórico) continuam ativos.
@@ -30,8 +32,9 @@ async function requireSuperuser(): Promise<{ id: number } | NextResponse> {
   return { id: currentUser.id }
 }
 
-function summary(plan: AcademicYearArchivePlan) {
+function summary(plan: AcademicYearArchivePlan, currentAcademicYear: number) {
   return {
+    blockedReason: yearArchiveBlockedReason(plan.academicYear, currentAcademicYear),
     academicYear: plan.academicYear,
     toArchive: plan.toArchive.length,
     kept: { inCorrection: plan.kept.inCorrection.length, activeRecovery: plan.kept.activeRecovery.length },
@@ -54,11 +57,11 @@ export async function GET(req: NextRequest) {
   const actor = await requireSuperuser()
   if (actor instanceof NextResponse) return actor
   try {
-    const years = await academicYearArchiveOverview()
+    const [years, currentAcademicYear] = await Promise.all([academicYearArchiveOverview(), getCurrentAcademicYear()])
     const rawYear = req.nextUrl.searchParams.get('academicYear')
-    if (!rawYear) return NextResponse.json({ years })
+    if (!rawYear) return NextResponse.json({ years, currentAcademicYear })
     const plan = await planAcademicYearArchive(assertAcademicYear(rawYear))
-    return NextResponse.json({ years, preview: summary(plan) })
+    return NextResponse.json({ years, currentAcademicYear, preview: summary(plan, currentAcademicYear) })
   } catch (error) {
     return failure(error)
   }
@@ -77,7 +80,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Digite ${archiveConfirmationText(academicYear)} para confirmar.` }, { status: 400 })
     }
     const plan = await archiveAcademicYear(academicYear, actor.id)
-    return NextResponse.json({ ok: true, result: summary(plan) })
+    return NextResponse.json({ ok: true, result: summary(plan, await getCurrentAcademicYear()) })
   } catch (error) {
     return failure(error)
   }

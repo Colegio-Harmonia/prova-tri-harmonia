@@ -5,6 +5,7 @@ import { buildBankExamQuestions } from '@/lib/gemini/enemBankMerge'
 import { ExamGenerationInputError } from '@/lib/exams/generateExamCore'
 import { selectReinforcementQuestions } from './selectQuestions'
 import { generateCommentedResolutions } from './commentedResolution'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 // Core da atividade de reforço ENEM (Módulo 3, spec seção 3) — executado
 // pelo job 'gerar_reforco_enem'. Uma atividade É um generated_exams com
@@ -111,7 +112,7 @@ export async function generateReinforcementCore(params: ReinforcementCoreParams,
       createdBy,
       segment: 'ensino-medio',
       gradeYear: params.gradeYear,
-      academicYear: params.academicYear ?? new Date().getFullYear(),
+      academicYear: params.academicYear ?? await getCurrentAcademicYear(),
       subject: params.subject,
       bimester: null,
       questionCount: payload.metadata.questionCount,

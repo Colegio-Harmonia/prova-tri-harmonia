@@ -112,7 +112,13 @@ Restaurar uma prova (`DELETE /api/exams/:id/archive`) limpa os três campos.
 
 Tela **Arquivadas › Arquivar um ano letivo**, só Coordenação/Direção.
 Código em `src/lib/exams/academicYearArchive.ts`; API em
-`/api/admin/academic-year-archive`:
+`/api/admin/academic-year-archive`.
+
+Só se arquiva ano **já encerrado**: o ano letivo vigente e anos futuros são
+recusados (409, `yearArchiveBlockedReason`), e a prévia explica o motivo. Para
+arquivar 2026, a coordenação primeiro define 2027 como vigente em
+Configurações (ver `ANO_LETIVO_VIGENTE.md`). Restaurar continua livre.
+
 
 - `GET` — situação por ano; com `?academicYear=2026`, a prévia.
 - `POST {academicYear, confirmation: "ARQUIVAR 2026"}` — arquiva numa

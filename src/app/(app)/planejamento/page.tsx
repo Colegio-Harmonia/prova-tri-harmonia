@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth/auth'
 import { isStaffSuperuser } from '@/lib/auth/roles'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 import BloomGuide from './bloom-guide'
 import PlanningAdvisor from './planning-advisor'
 import PlanningImport from './planning-import'
@@ -16,6 +17,7 @@ export default async function PlanningPage(props: { searchParams: Promise<{ aba?
   if (!session?.user) redirect('/login')
   const isManager = isStaffSuperuser(session.user.role ?? '')
   const { aba } = await props.searchParams
+  const currentYear = await getCurrentAcademicYear()
   const tab = isManager && aba === 'importar' ? 'importar' : aba === 'indicadores' ? 'indicadores' : aba === 'assistente' ? 'assistente' : aba === 'bloom' ? 'bloom' : aba === 'prerequisitos' ? 'prerequisitos' : 'lista'
   const tabClass = (active: boolean) => `min-h-10 border-b-2 px-4 py-2 text-sm font-medium ${active ? 'border-harmonia-green text-content-primary' : 'border-transparent text-content-secondary hover:text-content-primary'}`
   return <div className="space-y-5">
@@ -31,6 +33,6 @@ export default async function PlanningPage(props: { searchParams: Promise<{ aba?
       <Link href="/planejamento?aba=prerequisitos" aria-current={tab === 'prerequisitos' ? 'page' : undefined} className={tabClass(tab === 'prerequisitos')}>Pré-requisitos</Link>
       {isManager && <Link href="/planejamento?aba=importar" aria-current={tab === 'importar' ? 'page' : undefined} className={tabClass(tab === 'importar')}>Importar planilha</Link>}
     </nav>
-    {tab === 'importar' ? <PlanningImport /> : tab === 'assistente' ? <PlanningAdvisor isManager={isManager} /> : tab === 'bloom' ? <BloomGuide /> : tab === 'prerequisitos' ? <PrerequisitesPanel isManager={isManager} /> : tab === 'indicadores' ? <PlanningIndicators /> : <PlanningList isManager={isManager} />}
+    {tab === 'importar' ? <PlanningImport /> : tab === 'assistente' ? <PlanningAdvisor isManager={isManager} currentYear={currentYear} /> : tab === 'bloom' ? <BloomGuide /> : tab === 'prerequisitos' ? <PrerequisitesPanel isManager={isManager} /> : tab === 'indicadores' ? <PlanningIndicators currentYear={currentYear} /> : <PlanningList isManager={isManager} currentYear={currentYear} />}
   </div>
 }

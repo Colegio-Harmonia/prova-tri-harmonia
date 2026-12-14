@@ -14,7 +14,8 @@ const BIMESTERS: readonly Bimester[] = ['1', '2', '3', '4']
 type Taxonomy = 'competence' | 'skill' | 'topic' | 'discipline'
 type ImportFiles = { responses: File | null; questionMatrix: File | null }
 type Diagnostic = { label: string; correct: number; answered: number; accuracy: number | null; classAccuracy: number | null }
-type EnemSaeImportProps = { initialImports?: Partial<Record<Bimester, EnemSaeAnalysis>>; academicYear?: number; readOnly?: boolean }
+// `academicYear`: ano inicial da tela, o letivo vigente definido pela coordenação.
+type EnemSaeImportProps = { initialImports?: Partial<Record<Bimester, EnemSaeAnalysis>>; academicYear: number; readOnly?: boolean }
 
 function normalizeName(name: string) {
   return name.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ')
@@ -74,7 +75,7 @@ function selectStudent(analysis: EnemSaeAnalysis | undefined, selectedName: stri
   return analysis?.students.find((student) => normalizeName(student.name) === selectedName)
 }
 
-export default function EnemSaeImport({ initialImports = {}, academicYear: initialAcademicYear = new Date().getFullYear(), readOnly = false }: EnemSaeImportProps) {
+export default function EnemSaeImport({ initialImports = {}, academicYear: initialAcademicYear, readOnly = false }: EnemSaeImportProps) {
   const [imports, setImports] = useState<Partial<Record<Bimester, EnemSaeAnalysis>>>(initialImports)
   const [academicYear, setAcademicYear] = useState(initialAcademicYear)
   const [files, setFiles] = useState<Record<Bimester, ImportFiles>>({

@@ -39,7 +39,7 @@ describe('importação contínua no editor manual', () => {
       const body = JSON.parse(String(options?.body))
       return new Promise<Response>((resolve) => reads.push({ id: body.questionId, resolve }))
     }))
-    await act(async () => { root.render(<ManualExamBuilder examId={571} initialExam={initial} planningGuide={{ plans: [{ id: 1, bimester: 3, units: [{ id: 1, title: 'Arte e cultura', content: 'Conteúdo visível', objectives: 'Analisar a cultura', skills: [] }] }] }} />); await flush() })
+    await act(async () => { root.render(<ManualExamBuilder examId={571} initialExam={initial} academicYear={2026} planningGuide={{ plans: [{ id: 1, bimester: 3, units: [{ id: 1, title: 'Arte e cultura', content: 'Conteúdo visível', objectives: 'Analisar a cultura', skills: [] }] }] }} />); await flush() })
     expect(host.querySelector('aside details')?.hasAttribute('open')).toBe(true)
     await act(async () => { button('Buscar no banco de questões').click(); await flush() })
     const frame = host.querySelector('iframe')!
@@ -62,7 +62,7 @@ describe('importação contínua no editor manual', () => {
     vi.stubGlobal('fetch', vi.fn((url: string, options?: RequestInit) => url.startsWith('/api/exams/manual/browser')
       ? Promise.resolve(new Response(JSON.stringify({ html: '<p>Banco</p>' })))
       : new Promise<Response>((resolve) => reads.push({ id: JSON.parse(String(options?.body)).questionId, resolve }))))
-    await act(async () => { root.render(<ManualExamBuilder examId={571} initialExam={initial} />); await flush() })
+    await act(async () => { root.render(<ManualExamBuilder examId={571} initialExam={initial} academicYear={2026} />); await flush() })
     await act(async () => { button('Buscar no banco de questões').click(); await flush() })
     const frame = host.querySelector('iframe')!
     await select(frame, 11); await select(frame, 22)

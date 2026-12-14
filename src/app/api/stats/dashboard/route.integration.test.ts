@@ -1,6 +1,7 @@
 // Painel inicial: as contagens feitas no PostgreSQL precisam dar exatamente o
 // mesmo resultado do cálculo anterior, que lia o conteúdo de todas as provas.
 
+import { NextRequest } from 'next/server'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { createTestDb, pgliteInstalled } from '@/test/pgliteDb'
 import { isQuestionImageApproved } from '@/lib/exams/questionOrigin'
@@ -12,7 +13,7 @@ const state: { db?: unknown } = {}
 vi.mock('@/db/client', () => ({ get db() { return state.db } }))
 vi.mock('@/auth/auth', () => ({ auth: async () => ({ user: { email: 'c@x' } }) }))
 
-type Row = { status: string; segment: Segment; grade_year: number; subject: string; generation_payload: unknown }
+type Row = { status: string; segment: Segment; grade_year: number; subject: string; generation_payload: unknown; academic_year: number }
 
 /** O cálculo como era antes (lendo o conteúdo de cada prova), para comparar. */
 function previousCalculation(rows: Row[]) {
@@ -60,7 +61,7 @@ const image = (extra: Record<string, unknown>) => ({ driveFileId: 'f', previewUr
 
 // Variedade proposital: cada caminho da regra de imagem aprovada, campos
 // ausentes, conteúdo sem questões e Bloom fora da lista padrão.
-const exams: Array<{ status: string; segment: Segment; grade: number; subject: string; questions: unknown[] | null; archived?: boolean }> = [
+const exams: Array<{ status: string; segment: Segment; grade: number; subject: string; questions: unknown[] | null; archived?: boolean; year?: number }> = [
   { status: 'aprovado', segment: 'anos-finais', grade: 7, subject: 'Matemática', questions: [
     { number: 1, bloomLevel: 'Aplicar', bnccStatus: 'mapeado', needsImage: true, image: image({ approved: true }) },
     { number: 2, bloomLevel: 'Lembrar', bnccStatus: 'nao_mapeado', needsImage: false, image: null },
@@ -81,6 +82,11 @@ const exams: Array<{ status: string; segment: Segment; grade: number; subject: s
     { number: 2, bloomLevel: '', bnccStatus: 'mapeado' },
   ] },
   { status: 'status_legado', segment: 'anos-finais', grade: 9, subject: 'História', questions: [{ number: 1, bloomLevel: 'Analisar' }] },
+  // Outros anos: só entram em "todos" ou quando escolhidos.
+  { status: 'corrigido', segment: 'anos-finais', grade: 8, subject: 'Geografia', year: 2025, archived: true, questions: [
+    { number: 1, bloomLevel: 'Lembrar', bnccStatus: 'mapeado', needsImage: true, image: image({ approved: true }) },
+  ] },
+  { status: 'rascunho', segment: 'ensino-medio', grade: 2, subject: 'Química', year: 2027, questions: [{ number: 1, bloomLevel: 'Criar', bnccStatus: 'mapeado' }] },
 ]
 
 describe.skipIf(!pgliteInstalled())('painel inicial somado no banco (Postgres real)', { timeout: 60_000 }, () => {
@@ -94,19 +100,47 @@ describe.skipIf(!pgliteInstalled())('painel inicial somado no banco (Postgres re
     for (const [index, exam] of exams.entries()) {
       const payload = exam.questions === null ? { metadata: {} } : { metadata: {}, questions: exam.questions }
       await pg.query(`insert into generated_exams (id, created_by, segment, grade_year, academic_year, subject, question_count, objective_count, discursive_count, status, generation_payload, archived_at)
-        values ($1, 1, $2, $3, 2026, $4, 0, 0, 0, $5, $6, $7)`, [index + 1, exam.segment, exam.grade, exam.subject, exam.status, JSON.stringify(payload), exam.archived ? new Date() : null])
+        values ($1, 1, $2, $3, $8, $4, 0, 0, 0, $5, $6, $7)`, [index + 1, exam.segment, exam.grade, exam.subject, exam.status, JSON.stringify(payload), exam.archived ? new Date() : null, exam.year ?? 2026])
     }
   })
 
-  it('dá o mesmo resultado do cálculo anterior', async () => {
-    const rows = await pg.query<Row>(`select status, segment, grade_year, subject, generation_payload from generated_exams order by id`)
-    const expected = previousCalculation(rows.rows)
-    // Sanidade do conjunto: cobre imagens aprovadas por cada caminho.
-    expect(expected).toMatchObject({ total: 6, totalQuestions: 12, imagesApproved: 4, questionsNeedingImage: 3 })
-
+  const rowsOf = async (year?: number) => (await pg.query<Row>(`select status, segment, grade_year, subject, generation_payload, academic_year from generated_exams order by id`))
+    .rows.filter((row) => year === undefined || row.academic_year === year)
+  const stats = async (query = '') => {
     const { GET } = await import('./route')
-    const response = await GET()
+    const response = await GET(new NextRequest(`http://test.local/api/stats/dashboard${query}`))
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual(expected)
+    const { academicYear, currentAcademicYear, academicYears, ...counts } = await response.json() as Record<string, unknown>
+    return { academicYear, currentAcademicYear, academicYears, counts }
+  }
+
+  it('"todos os anos" dá o mesmo resultado do cálculo anterior', async () => {
+    const expected = previousCalculation(await rowsOf())
+    // Sanidade do conjunto: cobre imagens aprovadas por cada caminho.
+    expect(expected).toMatchObject({ total: 8, totalQuestions: 14, imagesApproved: 5, questionsNeedingImage: 4 })
+    const result = await stats('?academicYear=todos')
+    expect(result.academicYear).toBeNull()
+    expect(result.counts).toEqual(expected)
+  })
+
+  it('abre no ano letivo vigente e permite escolher outro ano', async () => {
+    // Sem configuração salva, o vigente é o do calendário (2026 nestes dados).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T12:00:00-03:00'))
+    try {
+      const standard = await stats()
+      expect(standard).toMatchObject({ academicYear: 2026, currentAcademicYear: 2026, academicYears: [2027, 2026, 2025] })
+      expect(standard.counts).toEqual(previousCalculation(await rowsOf(2026)))
+      expect((await stats('?academicYear=2025')).counts).toEqual(previousCalculation(await rowsOf(2025)))
+
+      // A coordenação mantém 2026 vigente em janeiro: o painel não vira sozinho.
+      vi.setSystemTime(new Date('2027-01-10T12:00:00-03:00'))
+      await pg.exec(`insert into application_settings (key, value, updated_by) values ('current_academic_year', '2026', 1)`)
+      expect(await stats()).toMatchObject({ academicYear: 2026, currentAcademicYear: 2026 })
+    } finally {
+      vi.useRealTimers()
+    }
+    const { GET } = await import('./route')
+    expect((await GET(new NextRequest('http://test.local/api/stats/dashboard?academicYear=abc'))).status).toBe(400)
   })
 })

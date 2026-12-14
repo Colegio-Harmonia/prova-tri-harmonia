@@ -7,6 +7,8 @@ import ReforcoForm from './ReforcoForm'
 type ReforcoTabsProps = {
   currentUserId: number | null
   isSuperuser: boolean
+  /** Ano letivo vigente definido pela coordenação. */
+  currentYear: number
 }
 
 const TABS = [
@@ -14,7 +16,7 @@ const TABS = [
   { key: 'acompanhar', label: 'Acompanhar reforços' },
 ] as const
 
-export default function ReforcoTabs({ currentUserId, isSuperuser }: ReforcoTabsProps) {
+export default function ReforcoTabs({ currentUserId, isSuperuser, currentYear }: ReforcoTabsProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const activeTab = searchParams.get('modo') === 'acompanhar' ? 'acompanhar' : 'criar'
@@ -55,7 +57,7 @@ export default function ReforcoTabs({ currentUserId, isSuperuser }: ReforcoTabsP
       </div>
 
       {activeTab === 'criar' ? (
-        <ReforcoForm />
+        <ReforcoForm currentYear={currentYear} />
       ) : (
         <StatusTabs currentUserId={currentUserId} isSuperuser={isSuperuser} examKind="reforco_enem" basePath="/reforco" />
       )}

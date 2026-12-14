@@ -2,6 +2,7 @@ import { db } from '@/db/client'
 import { generationBatches, generationJobs, type GenerationJobType } from '@/db/schema'
 import { adicionarQuestaoJobPayloadSchema, gerarProvaJobPayloadSchema, type AdicionarQuestaoJobPayload, type GerarAtividadeJobPayload, type GerarProvaJobPayload, type GerarReforcoEnemJobPayload } from './types'
 import type { CurriculumPlanItem } from '@/types/exam'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 export type GerarProvaBatchInput = {
   segment: 'anos-iniciais' | 'anos-finais' | 'ensino-medio'
@@ -145,7 +146,9 @@ export async function enqueueAdicionarQuestaoJob(payload: AdicionarQuestaoJobPay
 
 // Cria batch + jobs numa transação só — ou entra tudo na fila, ou nada.
 export async function enqueueGerarProvaBatch(input: GerarProvaBatchInput, requestedBy: number): Promise<EnqueuedBatch> {
-  const payloads = buildGerarProvaJobPayloads(input)
+  // Lote e provas com o mesmo ano: sem ano informado, o vigente da coordenação.
+  const academicYear = input.academicYear ?? await getCurrentAcademicYear()
+  const payloads = buildGerarProvaJobPayloads({ ...input, academicYear })
 
   return db.transaction(async (tx) => {
     const [batch] = await tx
@@ -154,7 +157,7 @@ export async function enqueueGerarProvaBatch(input: GerarProvaBatchInput, reques
         requestedBy,
         segment: input.segment,
         gradeYear: input.gradeYear,
-        academicYear: input.academicYear ?? new Date().getFullYear(),
+        academicYear,
         classLabel: input.classLabel ?? null,
       })
       .returning({ id: generationBatches.id })

@@ -14,10 +14,12 @@ type Props = {
   onBankCountChange: (count: number) => void
   onBankDraftChange: (pending: boolean) => void
   academicYear: number
+  /** Ano letivo vigente: as opções são ele, o anterior e o próximo. */
+  currentYear: number
   onYearChange: (year: number) => void
 }
 
-export default function QuestionCompositionControls({ source, onSourceChange, count, onCountChange, bankCount, bankEnabled, bankLoading, onBankCountChange, onBankDraftChange, academicYear, onYearChange }: Props) {
+export default function QuestionCompositionControls({ source, onSourceChange, count, onCountChange, bankCount, bankEnabled, bankLoading, onBankCountChange, onBankDraftChange, academicYear, currentYear, onYearChange }: Props) {
   const [bankDraft, setBankDraft] = useState(String(bankCount))
   useEffect(() => {
     if (!bankLoading) { setBankDraft(String(bankCount)); onBankDraftChange(false) }
@@ -82,7 +84,7 @@ export default function QuestionCompositionControls({ source, onSourceChange, co
           <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
             <label htmlFor="composition-academic-year" className="text-xs font-medium text-content-secondary">Ano letivo</label>
             <select id="composition-academic-year" value={academicYear} onChange={(event) => onYearChange(Number(event.target.value))} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-semibold text-content-primary focus:ring-harmonia-green">
-              {[...new Set([academicYear, new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1])].sort().map((year) => <option key={year} value={year}>{year}</option>)}
+              {[...new Set([academicYear, currentYear - 1, currentYear, currentYear + 1])].sort((a, b) => a - b).map((year) => <option key={year} value={year}>{year}</option>)}
             </select>
           </div>
         </div>

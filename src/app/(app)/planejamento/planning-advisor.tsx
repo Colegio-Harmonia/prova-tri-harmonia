@@ -152,7 +152,7 @@ function EnemCoverageSection({ enem, remainingGaps }: { enem: EnemCoverage; rema
   </section>
 }
 
-export default function PlanningAdvisor({ isManager }: { isManager: boolean }) {
+export default function PlanningAdvisor({ isManager, currentYear }: { isManager: boolean; currentYear: number }) {
   const [segment, setSegment] = useState<Segment>('ensino-medio')
   const [gradeYear, setGradeYear] = useState(1)
   const [subject, setSubject] = useState('Língua Portuguesa')
@@ -160,7 +160,7 @@ export default function PlanningAdvisor({ isManager }: { isManager: boolean }) {
   const [report, setReport] = useState<Report | null>(null)
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
-  const [academicYear, setAcademicYear] = useState(() => new Date().getFullYear())
+  const [academicYear, setAcademicYear] = useState(currentYear)
   // Sugestões já levadas ao rascunho ("rowIndex:código") e o retorno da última tentativa por capítulo.
   const [addedKeys, setAddedKeys] = useState<Set<string>>(new Set())
   const [applyingRow, setApplyingRow] = useState<number | null>(null)

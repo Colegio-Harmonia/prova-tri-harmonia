@@ -116,8 +116,8 @@ function writeStoredFilters(filters: StoredFilters) {
   try { window.localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(filters)) } catch { /* armazenamento indisponível */ }
 }
 
-export default function PlanningList({ isManager }: { isManager: boolean }) {
-  const currentYear = new Date().getFullYear()
+/** `currentYear`: ano letivo vigente; criar e copiar sugerem o próximo. */
+export default function PlanningList({ isManager, currentYear }: { isManager: boolean; currentYear: number }) {
   const [academicYear, setAcademicYear] = useState<number | ''>('')
   const [segment, setSegment] = useState<Segment | ''>('')
   const [subject, setSubject] = useState('')

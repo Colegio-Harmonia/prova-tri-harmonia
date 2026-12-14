@@ -4,6 +4,7 @@ import { db } from '@/db/client'
 import { users } from '@/db/schema'
 import { eq } from 'drizzle-orm'
 import { isStaffSuperuser } from '@/lib/auth/roles'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 export default async function GerarPage() {
   const session = await auth()
@@ -14,6 +15,7 @@ export default async function GerarPage() {
   const teacherOptions = currentUser && isCoordinator
     ? await db.query.users.findMany({ where: (table, { and, eq }) => and(eq(table.active, true), eq(table.role, 'professor')), columns: { id: true, name: true, email: true } })
     : []
+  const currentYear = await getCurrentAcademicYear()
   return (
     <div>
       <h1 className="text-lg font-semibold">Gerar prova</h1>
@@ -23,6 +25,7 @@ export default async function GerarPage() {
       <div className="mt-6">
         <CurriculumPreview
           coordinator={isCoordinator}
+          currentYear={currentYear}
           teachers={teacherOptions}
           currentUser={currentUser ? { id: currentUser.id, name: currentUser.name, email: currentUser.email, role: currentUser.role } : null}
         />

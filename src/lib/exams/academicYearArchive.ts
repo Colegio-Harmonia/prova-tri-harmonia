@@ -16,6 +16,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { administrativeAudit, examCorrections, generatedExams, recoveryRounds, recoveryStudents, type ExamArchiveReason, type ExamKind } from '@/db/schema'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 export const YEAR_ARCHIVE_REASON: ExamArchiveReason = 'encerramento_ano_letivo'
 const IN_CORRECTION_STATUSES = ['aplicado', 'parcialmente_corrigida'] as const
@@ -44,6 +45,19 @@ export function assertAcademicYear(value: unknown): number {
   const year = Number(value)
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new AcademicYearArchiveError('Ano letivo inválido.')
   return year
+}
+
+/**
+ * Só ano já encerrado pode ser arquivado: o vigente (e um futuro) ainda tem
+ * provas em uso. Para arquivar 2026, a coordenação primeiro define 2027 como
+ * vigente em Configurações.
+ */
+export function yearArchiveBlockedReason(academicYear: number, currentAcademicYear: number): string | null {
+  if (academicYear < currentAcademicYear) return null
+  if (academicYear === currentAcademicYear) {
+    return `${academicYear} é o ano letivo vigente. Para arquivar as provas de ${academicYear}, primeiro defina ${academicYear + 1} como ano vigente em Configurações.`
+  }
+  return `${academicYear} ainda não começou: o ano letivo vigente é ${currentAcademicYear}.`
 }
 
 /** Texto que a coordenação digita para confirmar. */
@@ -107,6 +121,8 @@ export async function planAcademicYearArchive(academicYear: number, executor: Ex
 }
 
 export async function archiveAcademicYear(academicYear: number, actorId: number) {
+  const blocked = yearArchiveBlockedReason(academicYear, await getCurrentAcademicYear())
+  if (blocked) throw new AcademicYearArchiveError(blocked, 409)
   return db.transaction(async (tx) => {
     // Recalcula dentro da transação: o que vale é o estado no momento do clique,
     // não o da prévia que a pessoa viu antes.

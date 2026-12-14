@@ -159,6 +159,16 @@ describe.skipIf(!pgliteInstalled())('arquivamento do ano letivo (Postgres real)'
     expect(teacherQueue.map((row) => row.examId)).toEqual([16])
     expect(recoveryDiagnosis).toContain('EF07MA01')
 
+    // Com 2026 vigente, arquivar 2026 é recusado: primeiro a coordenação
+    // encerra o ano definindo 2027 em Configurações.
+    const setCurrentYear = (year: number) => pg.query(`insert into application_settings (key, value, updated_by) values ('current_academic_year', $1, ${COORD.id})
+      on conflict (key) do update set value = excluded.value`, [String(year)])
+    await setCurrentYear(2026)
+    const beforeBlocked = await examState()
+    await expect(archive.archiveAcademicYear(2026, COORD.id)).rejects.toMatchObject({ status: 409 })
+    expect(await examState()).toEqual(beforeBlocked)
+    await setCurrentYear(2027)
+
     const plan = await archive.archiveAcademicYear(2026, COORD.id)
     expect(plan.toArchive.sort()).toEqual([10, 12, 17, 18])
 
@@ -224,8 +234,12 @@ describe.skipIf(!pgliteInstalled())('arquivamento do ano letivo (Postgres real)'
     state.email = 'c@x'
     const preview = await route.GET(new NextRequest('http://test.local/api/admin/academic-year-archive?academicYear=2026'))
     expect(preview.status).toBe(200)
-    expect((await preview.json()).preview).toMatchObject({ toArchive: 0, kept: { inCorrection: 1, activeRecovery: 1 }, confirmationText: 'ARQUIVAR 2026' })
+    expect((await preview.json()).preview).toMatchObject({ blockedReason: null, toArchive: 0, kept: { inCorrection: 1, activeRecovery: 1 }, confirmationText: 'ARQUIVAR 2026' })
     expect((await route.POST(post('arquivar 2026'))).status).toBe(400)
+    // 2027 é o vigente: a prévia explica o bloqueio e o arquivamento é recusado.
+    const current = await route.GET(new NextRequest('http://test.local/api/admin/academic-year-archive?academicYear=2027'))
+    expect((await current.json()).preview.blockedReason).toContain('2027 é o ano letivo vigente')
+    expect((await route.POST(post('ARQUIVAR 2027'))).status).toBe(409)
     expect((await examState())[15]).toEqual({ archived: false, reason: null, by: null })
   })
 

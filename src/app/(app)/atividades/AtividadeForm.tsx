@@ -29,7 +29,7 @@ function questionsFromPointer(element: HTMLElement, clientX: number, total: numb
   return Math.max(0, Math.min(total, Math.round(((clientX - rect.left) / rect.width) * total)))
 }
 
-export default function AtividadeForm() {
+export default function AtividadeForm({ currentYear }: { currentYear: number }) {
   const searchParams = useSearchParams()
   const requestedSegment = searchParams.get('segment') as Segment | null
   const initialSegment = requestedSegment && ACTIVITY_SEGMENTS.includes(requestedSegment) ? requestedSegment : 'anos-iniciais'
@@ -44,7 +44,7 @@ export default function AtividadeForm() {
   const [segment, setSegment] = useState<Segment>(initialSegment)
   const [gradeYear, setGradeYear] = useState(initialGradeYear)
   const [subject, setSubject] = useState(initialSubject)
-  const [academicYear, setAcademicYear] = useState(Number(searchParams.get('academicYear')) || new Date().getFullYear())
+  const [academicYear, setAcademicYear] = useState(Number(searchParams.get('academicYear')) || currentYear)
   const [bimester, setBimester] = useState<number | ''>(requestedBimester >= 1 && requestedBimester <= 4 ? requestedBimester : '')
   const [classLabel, setClassLabel] = useState(recoveryStudent ? `Recuperação — ${recoveryStudent}` : '')
   const [questionCount, setQuestionCount] = useState(requestedQuestionCount >= 1 && requestedQuestionCount <= 30 ? requestedQuestionCount : 15)

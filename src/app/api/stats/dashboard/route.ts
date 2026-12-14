@@ -1,13 +1,17 @@
 import { isQuestionImageApproved } from '@/lib/exams/questionOrigin'
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
-import { sql, type SQL } from 'drizzle-orm'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
 import { generatedExams } from '@/db/schema'
 import type { ExamQuestion } from '@/lib/gemini/examSchema'
 import { SEGMENT_LABELS } from '@/config/subjects'
 import type { Segment } from '@/types/exam'
 import { BLOOM_LEVELS } from '@/lib/gemini/examSchema'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
+
+/** `?academicYear=todos` mostra todos os anos; sem o parâmetro, o ano vigente. */
+const ALL_ACADEMIC_YEARS = 'todos'
 
 /**
  * As contagens são feitas pelo PostgreSQL. Antes, cada visita trazia o
@@ -41,11 +45,24 @@ const question = (key: string) => sql`(q.value -> ${sql.raw(`'${key}'`)})`
 // ser grande) não precisa sair do banco.
 const presence = (key: string) => sql`CASE WHEN jsonb_typeof(${question(key)}) = 'object' THEN '{}'::jsonb ELSE ${question(key)} END`
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
 
-  const [groups, [questionTotals], bloomRows, imageRows] = await Promise.all([
+  // O painel abre no ano letivo vigente; "todos" soma os anos (como era antes).
+  const requested = req.nextUrl.searchParams.get('academicYear')
+  const currentAcademicYear = await getCurrentAcademicYear()
+  let academicYear: number | null = currentAcademicYear
+  if (requested === ALL_ACADEMIC_YEARS) academicYear = null
+  else if (requested) {
+    academicYear = Number(requested)
+    if (!Number.isInteger(academicYear) || academicYear < 2000 || academicYear > 2100) {
+      return NextResponse.json({ error: 'Ano letivo inválido.' }, { status: 400 })
+    }
+  }
+  const yearFilter = academicYear === null ? undefined : eq(generatedExams.academicYear, academicYear)
+
+  const [groups, [questionTotals], bloomRows, imageRows, yearRows] = await Promise.all([
     db.select({
       status: generatedExams.status,
       segment: generatedExams.segment,
@@ -53,18 +70,20 @@ export async function GET() {
       subject: generatedExams.subject,
       total: sql<number>`count(*)::int`,
     }).from(generatedExams)
+      .where(yearFilter)
       .groupBy(generatedExams.status, generatedExams.segment, generatedExams.gradeYear, generatedExams.subject)
       .orderBy(sql`min(${generatedExams.id})`),
     db.select({
       totalQuestions: sql<number>`count(*)::int`,
       bnccMapped: sql<number>`(count(*) FILTER (WHERE ${question('bnccStatus')} = '"mapeado"'::jsonb))::int`,
       questionsNeedingImage: sql<number>`(count(*) FILTER (WHERE ${truthy(question('needsImage'))}))::int`,
-    }).from(questionRows),
+    }).from(questionRows)
+      .where(yearFilter),
     db.select({
       level: sql<string>`q.value ->> 'bloomLevel'`,
       total: sql<number>`count(*)::int`,
     }).from(questionRows)
-      .where(truthy(question('bloomLevel')))
+      .where(and(yearFilter, truthy(question('bloomLevel'))))
       .groupBy(sql`q.value ->> 'bloomLevel'`)
       .orderBy(sql`min(${generatedExams.id})`),
     db.select({
@@ -75,7 +94,8 @@ export async function GET() {
         'enemBankRef', ${presence('enemBankRef')}
       )`,
     }).from(questionRows)
-      .where(truthy(question('image'))),
+      .where(and(yearFilter, truthy(question('image')))),
+    db.selectDistinct({ year: generatedExams.academicYear }).from(generatedExams),
   ])
 
   let total = 0
@@ -112,5 +132,8 @@ export async function GET() {
     bnccMappedPct: totalQuestions ? Math.round((bnccMapped / totalQuestions) * 100) : 0,
     questionsNeedingImage: questionTotals?.questionsNeedingImage ?? 0,
     imagesApproved,
+    academicYear,
+    currentAcademicYear,
+    academicYears: [...new Set([currentAcademicYear, ...yearRows.map((row) => row.year)])].sort((a, b) => b - a),
   })
 }

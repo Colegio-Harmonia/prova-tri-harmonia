@@ -4,6 +4,7 @@ import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { users } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 import ReforcoTabs from './ReforcoTabs'
 
 export default async function ReforcoPage() {
@@ -12,6 +13,7 @@ export default async function ReforcoPage() {
     ? await db.query.users.findFirst({ where: eq(users.email, session.user.email), columns: { id: true, role: true } })
     : null
   const isSuperuser = isStaffSuperuser(currentUser?.role ?? '')
+  const currentYear = await getCurrentAcademicYear()
 
   return (
     <div>
@@ -21,7 +23,7 @@ export default async function ReforcoPage() {
       </p>
       <div className="mt-6">
         <Suspense fallback={<p className="text-sm text-content-secondary">Carregando…</p>}>
-          <ReforcoTabs currentUserId={currentUser?.id ?? null} isSuperuser={isSuperuser} />
+          <ReforcoTabs currentUserId={currentUser?.id ?? null} isSuperuser={isSuperuser} currentYear={currentYear} />
         </Suspense>
       </div>
     </div>

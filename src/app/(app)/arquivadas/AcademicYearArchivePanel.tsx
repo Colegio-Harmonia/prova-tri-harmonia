@@ -3,11 +3,14 @@
 // Arquivamento em lote de um ano letivo (só Coordenação/Direção). Arquiva as
 // provas do ano; os resultados dos alunos continuam em todos os relatórios.
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 
 type YearRow = { academicYear: number; active: number; archived: number; yearBatch: number }
 type Preview = {
   academicYear: number
+  /** Por que o ano ainda não pode ser arquivado (vigente ou futuro). */
+  blockedReason: string | null
   toArchive: number
   kept: { inCorrection: number; activeRecovery: number }
   alreadyArchived: number
@@ -26,6 +29,7 @@ async function readJson(response: Response) {
   return body
 }
 
+/** `defaultYear`: o último ano encerrado (o anterior ao vigente). */
 export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear: number }) {
   const [years, setYears] = useState<YearRow[]>([])
   const [year, setYear] = useState(defaultYear)
@@ -103,7 +107,7 @@ export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear:
         <label className="text-sm text-content-secondary">
           <span className="mr-2">Ano letivo</span>
           <select value={year} onChange={(event) => { setYear(Number(event.target.value)); setConfirmation(''); setNotice(null) }} className="min-h-10 rounded border border-border bg-surface px-2 text-content-primary">
-            {[...new Set([...years.map((row) => row.academicYear), defaultYear])].sort().map((option) => <option key={option} value={option}>{option}</option>)}
+            {[...new Set([...years.map((row) => row.academicYear), defaultYear])].sort((a, b) => a - b).map((option) => <option key={option} value={option}>{option}</option>)}
           </select>
         </label>
       </div>
@@ -111,7 +115,14 @@ export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear:
       {error && <p role="alert" className="mt-3 rounded bg-status-danger-surface px-3 py-2 text-sm text-status-danger-content">{error}</p>}
       {notice && <p role="status" className="mt-3 rounded bg-status-success-surface px-3 py-2 text-sm text-status-success-content">{notice}</p>}
 
-      {preview && (
+      {preview?.blockedReason && (
+        <p role="status" className="mt-4 rounded bg-status-info-surface px-3 py-2 text-sm text-status-info-content">
+          {preview.blockedReason}{' '}
+          <Link href="/configuracoes" className="font-semibold underline">Abrir Configurações</Link>
+        </p>
+      )}
+
+      {preview && !preview.blockedReason && (
         <div className="mt-4 space-y-3 text-sm text-content-primary">
           {preview.toArchive > 0 ? (
             <p>

@@ -40,10 +40,13 @@ arquivados nem ocultados** junto com a prova. Regras em
   aprovada. Teste compara com o cálculo anterior nos mesmos dados.
 - **Diagnóstico da recuperação**: conteúdo da prova carregado uma vez por
   prova, não por correção. Saída conferida idêntica à do código anterior.
-- Próximo ciclo proposto (não feito): "ano letivo vigente" definido pela
-  coordenação (hoje o código usa o ano do relógio; em janeiro prova nova sai
-  como 2027) e Desempenho/painel abrindo no ano vigente. Histórico do aluno só
-  inclui `exam_kind = 'prova'`.
+- **Ciclo 3 (mesmo branch): ano letivo vigente** definido pela coordenação
+  em Configurações (`docs/ANO_LETIVO_VIGENTE.md`). Nenhum código usa mais o
+  ano do relógio (26 pontos trocados, com teste que impede a volta). O catálogo
+  de pré-requisitos não usa planejamento de ano futuro. Desempenho e painel
+  abrem no vigente, com "Todos os anos letivos". Arquivar só ano encerrado.
+  **Ao publicar: gravar 2026 em Configurações.**
+- Ainda não feito: histórico do aluno só inclui `exam_kind = 'prova'`.
 
 ## Redação manuscrita — 14/12/2026
 
