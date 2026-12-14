@@ -62,6 +62,28 @@ export function evidenceConditions(viewer: Viewer, params: URLSearchParams): SQL
   return conditions
 }
 
+type EvidenceQuestion = Pick<ExamGenerationResult['questions'][number], 'number' | 'bnccStatus' | 'bnccCodes' | 'bnccSummary' | 'weight'>
+const EVIDENCE_PAYLOAD_BATCH = 100
+
+/**
+ * Cada prova é lida uma vez (não uma vez por correção) e só com os campos da
+ * evidência. Antes o payload completo vinha repetido em cada correção: ~900 MB
+ * de heap para o ano de 2026, o que derrubava o web (14/12/2026).
+ */
+async function loadEvidenceQuestions(examIds: number[]) {
+  const byExam = new Map<number, Map<number, EvidenceQuestion>>()
+  for (let start = 0; start < examIds.length; start += EVIDENCE_PAYLOAD_BATCH) {
+    const rows = await db.select({ id: generatedExams.id, generationPayload: generatedExams.generationPayload })
+      .from(generatedExams)
+      .where(inArray(generatedExams.id, examIds.slice(start, start + EVIDENCE_PAYLOAD_BATCH)))
+    for (const row of rows) {
+      const payload = row.generationPayload as ExamGenerationResult | null
+      byExam.set(row.id, new Map((payload?.questions ?? []).map(({ number, bnccStatus, bnccCodes, bnccSummary, weight }) => [number, { number, bnccStatus, bnccCodes, bnccSummary, weight }])))
+    }
+  }
+  return byExam
+}
+
 export async function loadEvidence(conditions: SQL[]): Promise<{ evidence: EvidenceWithContext[]; scopes: Map<string, MasteryScope> }> {
   const corrections = await db.select({
     examId: generatedExams.id,
@@ -73,12 +95,12 @@ export async function loadEvidence(conditions: SQL[]): Promise<{ evidence: Evide
     appliedAt: generatedExams.appliedAt,
     correctedAt: generatedExams.correctedAt,
     createdAt: generatedExams.createdAt,
-    generationPayload: generatedExams.generationPayload,
     answers: examCorrections.answers,
     classroomStudentId: examCorrections.classroomStudentId,
     studentName: examCorrections.studentName,
   }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...conditions))
 
+  const questionsByExam = await loadEvidenceQuestions([...new Set(corrections.map((correction) => correction.examId))])
   const evidence: EvidenceWithContext[] = []
   const scopes = new Map<string, MasteryScope>()
   for (const correction of corrections) {
@@ -87,8 +109,7 @@ export async function loadEvidence(conditions: SQL[]): Promise<{ evidence: Evide
     scopes.set(scopeKey(scope), scope)
     const studentKey = correction.classroomStudentId ? `classroom:${correction.classroomStudentId}` : `nome:${correction.studentName}`
     const assessedAt = (correction.appliedAt ?? correction.correctedAt ?? correction.createdAt).toISOString()
-    const payload = correction.generationPayload as ExamGenerationResult
-    const questions = new Map((payload.questions ?? []).map((question) => [question.number, question]))
+    const questions = questionsByExam.get(correction.examId) ?? new Map<number, EvidenceQuestion>()
     const answers = Array.isArray(correction.answers) ? correction.answers as CorrectionAnswer[] : []
     for (const answer of answers) {
       const question = questions.get(answer.questionNumber)
