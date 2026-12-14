@@ -16,7 +16,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ promptId
   try {
     const user = await currentUserByEmail(session.user.email)
     await getEssayPrompt(user, promptId)
-    const roster = await loadEssayRoster(parsed.data.courseId, session.googleAccessToken)
+    const roster = await loadEssayRoster(user, parsed.data.courseId, session.googleAccessToken)
     const result = await snapshotEssaySheets(user, promptId, { id: parsed.data.courseId, name: parsed.data.courseName }, roster)
     const sheets = await listEssaySheets(promptId)
     return NextResponse.json({ ...result, sheets: sheets.map(({ id, studentNameSnapshot, status }) => ({ id, studentName: studentNameSnapshot, status })) })

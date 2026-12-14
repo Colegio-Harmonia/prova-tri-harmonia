@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from 'path'
 import { promisify } from 'util'
 import { PDFDocument } from 'pdf-lib'
 import sharp from 'sharp'
-import { and, eq } from 'drizzle-orm'
+import { eq, ne } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { essaySheets, essaySubmissions } from '@/db/schema'
 import { inspectScanFile } from '@/lib/scan-ingest/scanFile'
@@ -129,13 +129,22 @@ export async function importEssayScan(params: { promptId: number; bytes: Buffer;
 
     const stored = await storeImage(params.promptId, reading.canonical)
     const values = { imageKey: stored.key, imageSha256: stored.sha256, qualityScore: reading.qualityScore, markersFound: reading.markersFound, status: 'importada' as const, transcription: null, analysis: null, teacherReview: null, importedBy: params.userId, updatedAt: new Date() }
+    // Uma linha por folha, atômico: dois envios da mesma folha não colidem, e
+    // uma correção aprovada nesse meio-tempo nunca é sobrescrita.
+    const [row] = await db.insert(essaySubmissions).values({ ...values, essaySheetId: sheet.id, essayPromptId: params.promptId })
+      .onConflictDoUpdate({ target: essaySubmissions.essaySheetId, set: values, setWhere: ne(essaySubmissions.status, 'aprovada') })
+      .returning({ id: essaySubmissions.id })
+    if (!row) {
+      await unlink(resolveEssayImagePath(stored.key)).catch(() => undefined)
+      results.push({ page, outcome: 'ignorada_aprovada', studentName: sheet.studentNameSnapshot, submissionId: existing?.id })
+      continue
+    }
     if (existing) {
-      await db.update(essaySubmissions).set(values).where(and(eq(essaySubmissions.id, existing.id), eq(essaySubmissions.essaySheetId, sheet.id)))
+      // A imagem antiga só sai daqui; quem a estiver processando descobre pela troca de imageKey (essayProcessing).
       await unlink(resolveEssayImagePath(existing.imageKey)).catch(() => undefined)
-      results.push({ page, outcome: 'substituida', studentName: sheet.studentNameSnapshot, submissionId: existing.id })
+      results.push({ page, outcome: 'substituida', studentName: sheet.studentNameSnapshot, submissionId: row.id })
     } else {
-      const [row] = await db.insert(essaySubmissions).values({ ...values, essaySheetId: sheet.id, essayPromptId: params.promptId }).returning({ id: essaySubmissions.id })
-      results.push({ page, outcome: 'atribuida', studentName: sheet.studentNameSnapshot, submissionId: row!.id })
+      results.push({ page, outcome: 'atribuida', studentName: sheet.studentNameSnapshot, submissionId: row.id })
     }
   }
   return results

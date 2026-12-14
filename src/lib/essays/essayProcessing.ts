@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/db/client'
 import { essaySubmissions, generationJobs, users } from '@/db/schema'
@@ -13,12 +13,25 @@ type Viewer = { id: number; role: string }
 export const ESSAY_JOB_TYPE = 'processar_redacao' as const
 export const processarRedacaoJobPayloadSchema = z.object({ submissionId: z.number().int().positive(), promptId: z.number().int().positive() }).strict()
 
+/** A redação foi reescaneada (ou aprovada) enquanto era processada: o resultado antigo é descartado. */
+export class EssaySupersededError extends EssayStoreError {
+  constructor() { super(409, 'A redação mudou enquanto era processada (novo scan ou correção aprovada). Processe de novo.') }
+}
+
+/** Só grava se a imagem processada ainda é a atual e a correção não foi aprovada. */
+async function saveIfCurrent(submissionId: number, imageKey: string, values: Partial<typeof essaySubmissions.$inferInsert>) {
+  const updated = await db.update(essaySubmissions).set({ ...values, updatedAt: new Date() })
+    .where(and(eq(essaySubmissions.id, submissionId), eq(essaySubmissions.imageKey, imageKey), ne(essaySubmissions.status, 'aprovada')))
+    .returning({ id: essaySubmissions.id })
+  if (!updated.length) throw new EssaySupersededError()
+}
+
 /** Transcreve a redação e descarta análise anterior, que dependia do texto antigo. */
 export async function transcribeSubmission(viewer: Viewer, submissionId: number): Promise<EssayTranscription> {
   const { submission, draft } = await loadSubmissionContext(viewer, submissionId)
   if (submission.status === 'aprovada') throw new EssayStoreError(409, 'A correção já foi aprovada.')
   const transcription = await transcribeEssay(await readSubmissionImage(submission.imageKey), draft.lines)
-  await db.update(essaySubmissions).set({ transcription, analysis: null, teacherReview: null, status: 'transcrita', updatedAt: new Date() }).where(eq(essaySubmissions.id, submissionId))
+  await saveIfCurrent(submissionId, submission.imageKey, { transcription, analysis: null, teacherReview: null, status: 'transcrita' })
   return transcription
 }
 
@@ -29,7 +42,7 @@ export async function analyzeSubmission(viewer: Viewer, submissionId: number) {
   if (!transcription) throw new EssayStoreError(409, 'Transcreva a redação antes de analisar.')
   const analysis: StoredAnalysis = { ...(await analyzeEssay({ rubric, draft, gradeLabel, transcription })), rubric }
   const teacherReview = emptyTeacherReview(analysis)
-  await db.update(essaySubmissions).set({ analysis, teacherReview, status: 'analisada', updatedAt: new Date() }).where(eq(essaySubmissions.id, submissionId))
+  await saveIfCurrent(submissionId, submission.imageKey, { analysis, teacherReview, status: 'analisada' })
   return { analysis, teacherReview }
 }
 
@@ -44,8 +57,14 @@ export async function processSubmissionJob(payload: z.infer<typeof processarReda
   const submission = await db.query.essaySubmissions.findFirst({ where: eq(essaySubmissions.id, payload.submissionId) })
   if (!submission || submission.essayPromptId !== payload.promptId) throw new Error('Redação não encontrada para esta proposta.')
   if (submission.status === 'analisada' || submission.status === 'aprovada') return { status: submission.status, skipped: true }
-  if (submission.status === 'importada') await transcribeSubmission(viewer, payload.submissionId)
-  await analyzeSubmission(viewer, payload.submissionId)
+  try {
+    if (submission.status === 'importada') await transcribeSubmission(viewer, payload.submissionId)
+    await analyzeSubmission(viewer, payload.submissionId)
+  } catch (error) {
+    // Novo scan no meio do caminho: não é falha; a redação volta a "importada" e entra no próximo "Processar turma".
+    if (error instanceof EssaySupersededError) return { status: 'substituida' as const, skipped: true }
+    throw error
+  }
   return { status: 'analisada' as const, skipped: false }
 }
 

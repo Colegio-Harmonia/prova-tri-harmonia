@@ -463,6 +463,17 @@ funcionou antes de seguir em frente). Pra isso não se repetir:
    configuração por ambiente. Ver "Infraestrutura: legado atual e destino
    futuro" em `docs/deployment.md` e `docs/git-workflow.md`.
 
+## Redação manuscrita (14/12/2026)
+
+`/redacao`: proposta com revisão por agente, folha com QR `PTR1R`, scan,
+"Processar turma" no `essay-worker`, correção com camadas e devolutiva no
+Classroom como material individual. Decisões e passos de publicação em
+[`docs/REDACAO.md`](docs/REDACAO.md). Duas regras para não quebrar:
+- A pasta "Redação - devolutivas" do Drive precisa ficar com acesso limitado
+  (o Drive compartilhado dá leitura ao domínio inteiro).
+- O token do Google da professora nunca vai para a fila nem para o banco: o
+  worker só faz PDF/Drive; o lançamento no Classroom sai da tela, em lotes.
+
 ## Descritivas: resposta esperada obrigatória e verbos de comando (05/10/2026)
 
 - Toda questão descritiva **sempre** tem `expectedAnswer` (base da correção) —

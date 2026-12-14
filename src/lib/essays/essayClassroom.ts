@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { essayPrompts, essaySheets, essaySubmissions } from '@/db/schema'
-import { courseWorkMaterialExists, createCourseWork, createIndividualLinkMaterial, isInsufficientScopeError, isUnavailableCourseWorkError, listSubmissions, patchAndReturnGrade, updateCourseWorkMaxPoints } from '@/lib/classroom/classroomClient'
+import { courseWorkMaterialExists, createCourseWork, createIndividualLinkMaterial, isInsufficientScopeError, isUnavailableCourseWorkError, summarizeClassroomApiError, listSubmissions, patchAndReturnGrade, updateCourseWorkMaxPoints } from '@/lib/classroom/classroomClient'
 import { driveViewUrl } from './essayFeedbackDrive'
 import { FeedbackNotReadyError, feedbackIsFresh, prepareFeedback } from './essayFeedbackPrep'
 import { CLASSROOM_MAX_POINTS, gradeOnClassroomScale } from '@/lib/classroom/gradeScale'
@@ -111,7 +111,9 @@ export async function returnEssayGrades(viewer: Viewer, promptId: number, access
       await patchAndReturnGrade(accessToken, prompt.classroomCourseId, courseWorkId, submissionId, gradeOnClassroomScale(row.finalGrade!))
       await db.update(essaySubmissions).set({ gradeReturnedAt: new Date() }).where(and(eq(essaySubmissions.id, row.id), eq(essaySubmissions.status, 'aprovada')))
       report.granted += 1
-    } catch {
+    } catch (error) {
+      if (isInsufficientScopeError(error)) throw error
+      console.error('[essays/classroom] nota não lançada:', summarizeClassroomApiError(error))
       report.errors.push({ studentName: row.studentName, message: 'Erro ao lançar esta nota no Classroom.' })
     }
   }

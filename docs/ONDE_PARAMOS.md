@@ -2,8 +2,28 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 18/11/2026 — prova de recuperação individualizada (branch, não publicada). Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
+
+## Redação manuscrita — 14/12/2026
+
+Pedido do usuário: propor, escanear e corrigir redações manuscritas com
+camadas coloridas sobre a letra do aluno; EF 6º–9º pela Matriz Harmonia
+(habilidades do Planejamento), EM pela metodologia do ENEM (C1–C5). Detalhes,
+decisões e passos de publicação em [`REDACAO.md`](REDACAO.md).
+
+- **Migrations `0064` a `0070` (`essay_*`)**, aditivas. Aplicadas só no banco
+  de teste; aplicar em produção antes de publicar.
+- Worker novo `essay-worker` no compose (`npm run worker:essays`) e variável
+  `ESSAY_SCAN_DIR` obrigatória no `.env.local`.
+- Dois escopos novos do Google: professores precisam sair e entrar uma vez.
+- Testado ponta a ponta em 23/11 com uma turma de teste do Classroom: scan
+  real, fila, correção, nota e devolutiva como material individual. Pasta das
+  devolutivas no Drive com acesso limitado (o Drive da escola dá leitura ao
+  domínio).
+- Ambiente de teste a apagar depois do merge: porta 3013, banco
+  `prova_tri_redacao`, scans de teste, bloco do Caddy, registro
+  `teste-prova` no Route53 e as URIs no cliente OAuth.
 
 ## Prova de recuperação individualizada — 18/11/2026
 

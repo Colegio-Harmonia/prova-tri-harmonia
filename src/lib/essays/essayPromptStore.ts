@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'crypto'
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { essayPrompts, essaySheets, examCorrections, generatedExams, users } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
@@ -88,11 +88,16 @@ export async function listEssaySheets(promptId: number) {
   return db.query.essaySheets.findMany({ where: eq(essaySheets.essayPromptId, promptId), orderBy: [asc(essaySheets.studentNameSnapshot)] })
 }
 
+/** Sem Google, a lista vem das provas do prova-tri: professor só vê as turmas das provas dele. */
+function ownExamsCondition(viewer: Viewer): SQL | undefined {
+  return isStaffSuperuser(viewer.role) ? undefined : or(eq(generatedExams.createdBy, viewer.id), eq(generatedExams.assignedTo, viewer.id))
+}
+
 /**
  * Turmas para vincular. Com login Google, as turmas do Classroom; sem ele
  * (ou em ambiente sem OAuth), as turmas que o prova-tri já importou.
  */
-export async function listEssayCourses(googleAccessToken: string | undefined, scope?: { segment: EssaySegment; gradeYear: number }): Promise<EssayCourseOption[]> {
+export async function listEssayCourses(viewer: Viewer, googleAccessToken: string | undefined, scope?: { segment: EssaySegment; gradeYear: number }): Promise<EssayCourseOption[]> {
   if (googleAccessToken) {
     try {
       const courses = await listMyCourses(googleAccessToken)
@@ -101,7 +106,7 @@ export async function listEssayCourses(googleAccessToken: string | undefined, sc
       if (!isInsufficientScopeError(err)) console.error('[essays/courses] falha ao listar turmas do Classroom')
     }
   }
-  const conditions = [isNotNull(generatedExams.classroomCourseId), isNotNull(examCorrections.classroomStudentId)]
+  const conditions: Array<SQL | undefined> = [isNotNull(generatedExams.classroomCourseId), isNotNull(examCorrections.classroomStudentId), ownExamsCondition(viewer)]
   if (scope) conditions.push(eq(generatedExams.segment, scope.segment), eq(generatedExams.gradeYear, scope.gradeYear))
   const rows = await db.select({
     courseId: generatedExams.classroomCourseId,
@@ -126,12 +131,16 @@ export async function listEssayCourses(googleAccessToken: string | undefined, sc
     })
 }
 
-export async function loadEssayRoster(courseId: string, googleAccessToken: string | undefined): Promise<EssayRosterStudent[]> {
+export async function loadEssayRoster(viewer: Viewer, courseId: string, googleAccessToken: string | undefined): Promise<EssayRosterStudent[]> {
+  // Com login Google a lista vem só do Classroom: cair no banco aqui congelaria
+  // folhas com uma lista antiga (sem os alunos novos) sem ninguém perceber.
   if (googleAccessToken) {
     try {
       return await listStudentsInCourse(googleAccessToken, courseId)
     } catch (err) {
-      if (!isInsufficientScopeError(err)) console.error('[essays/roster] falha ao buscar roster no Classroom')
+      if (isInsufficientScopeError(err)) throw new EssayStoreError(401, 'Sua conta Google precisa autorizar o acesso à turma de novo. Saia e entre com o Google outra vez.')
+      console.error('[essays/roster] falha ao buscar roster no Classroom')
+      throw new EssayStoreError(502, 'Não consegui buscar os alunos no Google Classroom. Tente de novo em instantes.')
     }
   }
   const rows = await db.select({
@@ -141,7 +150,7 @@ export async function loadEssayRoster(courseId: string, googleAccessToken: strin
     id: examCorrections.id,
   }).from(examCorrections)
     .innerJoin(generatedExams, eq(generatedExams.id, examCorrections.examId))
-    .where(and(eq(generatedExams.classroomCourseId, courseId), isNotNull(examCorrections.classroomStudentId)))
+    .where(and(eq(generatedExams.classroomCourseId, courseId), isNotNull(examCorrections.classroomStudentId), ownExamsCondition(viewer)))
     .orderBy(desc(examCorrections.id))
   const latest = new Map<string, EssayRosterStudent>()
   for (const row of rows) if (!latest.has(row.classroomStudentId!)) latest.set(row.classroomStudentId!, { classroomStudentId: row.classroomStudentId!, name: row.name, email: row.email })

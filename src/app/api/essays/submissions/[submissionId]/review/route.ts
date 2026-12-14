@@ -26,7 +26,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ submissio
     if (submission.status === 'aprovada' && !parsed.data.reopen) throw new EssayStoreError(409, 'A correção já foi aprovada. Reabra para alterar.')
     const now = new Date()
     if (parsed.data.reopen) {
-      await db.update(essaySubmissions).set({ status: submission.analysis ? 'analisada' : 'transcrita', finalGrade: null, approvedAt: null, approvedBy: null, updatedAt: now }).where(eq(essaySubmissions.id, submissionId))
+      // A nota que está no Classroom deixa de valer: o painel volta a pedir o lançamento.
+      await db.update(essaySubmissions).set({ status: submission.analysis ? 'analisada' : 'transcrita', finalGrade: null, approvedAt: null, approvedBy: null, gradeReturnedAt: null, updatedAt: now }).where(eq(essaySubmissions.id, submissionId))
       return NextResponse.json({ status: submission.analysis ? 'analisada' : 'transcrita' })
     }
     const review = parsed.data.review

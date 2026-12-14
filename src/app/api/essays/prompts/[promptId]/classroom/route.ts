@@ -15,7 +15,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ promptId
   if (!session.googleAccessToken) return NextResponse.json({ error: 'Entre com sua conta Google (botão "Entrar com Google") para lançar as notas no Classroom.' }, { status: 401 })
   try {
     const body = await req.json().catch(() => ({})) as { includeFeedback?: unknown; submissionIds?: unknown }
-    const submissionIds = Array.isArray(body.submissionIds) && body.submissionIds.length <= 10 && body.submissionIds.every((id) => Number.isInteger(id) && id > 0) ? body.submissionIds as number[] : undefined
+    // Lote da tela: até 10 por requisição. Lote inválido é erro, nunca "a turma inteira".
+    const validBatch = Array.isArray(body.submissionIds) && body.submissionIds.length > 0 && body.submissionIds.length <= 10 && body.submissionIds.every((id) => Number.isInteger(id) && id > 0)
+    if (body.submissionIds !== undefined && !validBatch) return NextResponse.json({ error: 'Lote de redações inválido.' }, { status: 400 })
+    const submissionIds = validBatch ? body.submissionIds as number[] : undefined
     const report = await returnEssayGrades(await currentUserByEmail(session.user.email), promptId, session.googleAccessToken, { includeFeedback: body.includeFeedback !== false, submissionIds })
     return NextResponse.json(report)
   } catch (error) {
