@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ACADEMIC_YEAR_CHANGED_EVENT } from '@/lib/settings/academicYearEvents'
+import { type AcademicYearChange, announceAcademicYearChange, onAcademicYearChange } from '@/lib/settings/academicYearEvents'
 import CurrentAcademicYearForm from './CurrentAcademicYearForm'
 
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
@@ -10,7 +10,8 @@ vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.Re
 let root: Root
 let host: HTMLElement
 let saved: number[]
-let events: number
+let events: AcademicYearChange[]
+let stop: () => void
 
 function fakeServer(url: string, options?: RequestInit) {
   if (url !== '/api/admin/settings/academic-year' || options?.method !== 'PUT') throw new Error(`rota inesperada no teste: ${url}`)
@@ -34,21 +35,19 @@ async function chooseAndSave(year: number) {
   await settle()
 }
 
-const countEvent = () => { events += 1 }
-
 beforeEach(async () => {
   saved = []
-  events = 0
+  events = []
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn(fakeServer))
   vi.spyOn(window, 'confirm').mockReturnValue(true)
-  window.addEventListener(ACADEMIC_YEAR_CHANGED_EVENT, countEvent)
+  stop = onAcademicYearChange((change) => events.push(change))
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
   await act(async () => root.render(<CurrentAcademicYearForm initialYear={2026} configured={false} allowedYears={[2025, 2026, 2027]} />))
 })
 afterEach(async () => {
-  window.removeEventListener(ACADEMIC_YEAR_CHANGED_EVENT, countEvent)
+  stop()
   await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks()
 })
 
@@ -56,8 +55,19 @@ describe('Configurações: ano letivo vigente', () => {
   it('ao salvar, avisa o cartão de encerramento para recarregar', async () => {
     await chooseAndSave(2027)
     expect(saved).toEqual([2027])
-    expect(events).toBe(1)
+    expect(events).toEqual([{ year: 2027, source: 'formulario' }])
     expect(host.textContent).toContain('Ano letivo vigente: 2027.')
+  })
+
+  it('acompanha o ano vigente quando o cartão ao lado encerra ou reabre', async () => {
+    // Página aberta com 2026; a Direção salva 2027 aqui e depois reabre 2026 no cartão.
+    await chooseAndSave(2027)
+    expect(host.textContent).toContain('2027 vale até ser trocado aqui.')
+    await act(async () => { announceAcademicYearChange({ year: 2026, source: 'encerramento' }) })
+    expect((host.querySelector('select') as HTMLSelectElement).value).toBe('2026')
+    expect(host.textContent).toContain('2026 vale até ser trocado aqui.')
+    expect(host.textContent).not.toContain('Ano letivo vigente: 2027.')
+    expect((host.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('sem salvar (erro ou cancelado), não avisa nada', async () => {
@@ -66,6 +76,6 @@ describe('Configurações: ano letivo vigente', () => {
     vi.mocked(window.confirm).mockReturnValue(false)
     await chooseAndSave(2027)
     expect(saved).toEqual([])
-    expect(events).toBe(0)
+    expect(events).toEqual([])
   })
 })

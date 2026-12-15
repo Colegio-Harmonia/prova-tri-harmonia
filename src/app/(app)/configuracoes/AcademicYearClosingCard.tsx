@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '@/lib/api/client'
 import type { AcademicYearClosingState } from '@/lib/exams/academicYearClosing'
-import { ACADEMIC_YEAR_CHANGED_EVENT } from '@/lib/settings/academicYearEvents'
+import { announceAcademicYearChange, onAcademicYearChange } from '@/lib/settings/academicYearEvents'
 
 const KIND_LABELS: Record<string, [string, string]> = { prova: ['prova', 'provas'], atividade: ['atividade', 'atividades'], reforco_enem: ['reforço ENEM', 'reforços ENEM'], recuperacao: ['prova de recuperação', 'provas de recuperação'] }
 const ROUND_STATUS_LABELS: Record<string, [string, string]> = { aberto: ['aberto', 'abertos'], em_aprovacao: ['em aprovação', 'em aprovação'], aprovado: ['aprovado', 'aprovados'], impresso: ['impresso', 'impressos'] }
@@ -40,16 +40,13 @@ export default function AcademicYearClosingCard() {
   useEffect(() => { void load() }, [load])
 
   // O ano vigente salvo no formulário ao lado muda o ano a encerrar: recarrega.
-  useEffect(() => {
-    const onYearChanged = () => {
-      setConfirmation('')
-      setNotice('')
-      setError('')
-      void load()
-    }
-    window.addEventListener(ACADEMIC_YEAR_CHANGED_EVENT, onYearChanged)
-    return () => window.removeEventListener(ACADEMIC_YEAR_CHANGED_EVENT, onYearChanged)
-  }, [load])
+  useEffect(() => onAcademicYearChange((change) => {
+    if (change.source === 'encerramento') return
+    setConfirmation('')
+    setNotice('')
+    setError('')
+    void load()
+  }), [load])
 
   async function send(body: object) {
     setBusy(true)
@@ -79,6 +76,7 @@ export default function AcademicYearClosingCard() {
     setConfirmation('')
     const archived = result.archived ?? 0
     setNotice(`${result.academicYear} encerrado. ${result.currentAcademicYear} é o ano letivo vigente, e ${archived === 1 ? '1 item foi' : `${number(archived)} itens foram`} para Arquivadas.`)
+    announceAcademicYearChange({ year: result.currentAcademicYear, source: 'encerramento' })
     await load()
     router.refresh()
   }
@@ -91,6 +89,7 @@ export default function AcademicYearClosingCard() {
     if (!result) return
     const restored = result.restored ?? 0
     setNotice(`${result.academicYear} reaberto: é de novo o ano letivo vigente, e ${restored === 1 ? '1 item voltou' : `${number(restored)} itens voltaram`} à visão ativa.`)
+    announceAcademicYearChange({ year: result.currentAcademicYear, source: 'encerramento' })
     await load()
     router.refresh()
   }

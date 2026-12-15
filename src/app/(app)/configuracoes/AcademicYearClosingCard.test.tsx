@@ -4,7 +4,7 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ACADEMIC_YEAR_CHANGED_EVENT } from '@/lib/settings/academicYearEvents'
+import { type AcademicYearChange, announceAcademicYearChange, onAcademicYearChange } from '@/lib/settings/academicYearEvents'
 import AcademicYearClosingCard from './AcademicYearClosingCard'
 
 const refresh = vi.fn()
@@ -119,6 +119,8 @@ describe('Configurações: encerrar o ano letivo', () => {
   })
 
   it('encerrar avisa o novo ano vigente, atualiza a página e oferece reabrir', async () => {
+    const announced: AcademicYearChange[] = []
+    const stop = onAcademicYearChange((change) => announced.push(change))
     await type('ENCERRAR 2026')
     await act(async () => { button('Encerrar 2026')!.click() })
     await settle()
@@ -135,6 +137,9 @@ describe('Configurações: encerrar o ano letivo', () => {
     expect(posts).toContainEqual({ action: 'reabrir', academicYear: 2026 })
     expect(text()).toContain('2026 reaberto: é de novo o ano letivo vigente, e 1.300 itens voltaram à visão ativa.')
     expect(button('Reabrir 2026')).toBeUndefined()
+    // O formulário ao lado recebe o ano novo a cada troca; o próprio aviso não apaga a mensagem do cartão.
+    expect(announced).toEqual([{ year: 2027, source: 'encerramento' }, { year: 2026, source: 'encerramento' }])
+    stop()
   })
 
   it('usa o singular quando o número é 1', async () => {
@@ -150,14 +155,14 @@ describe('Configurações: encerrar o ano letivo', () => {
   it('recarrega a prévia quando o ano vigente é salvo no formulário ao lado', async () => {
     await type('ENCERRAR 2026')
     current = 2027
-    await act(async () => { window.dispatchEvent(new Event(ACADEMIC_YEAR_CHANGED_EVENT)) })
+    await act(async () => { announceAcademicYearChange({ year: 2027, source: 'formulario' }) })
     await settle()
     expect(text()).toContain('Encerrar o ano letivo 2027')
     expect(text()).toContain('Só dá para encerrar 2027 a partir de 1º de janeiro de 2027.')
     expect(host.querySelector('form')).toBeNull()
 
     current = 2026
-    await act(async () => { window.dispatchEvent(new Event(ACADEMIC_YEAR_CHANGED_EVENT)) })
+    await act(async () => { announceAcademicYearChange({ year: 2026, source: 'formulario' }) })
     await settle()
     expect(text()).toContain('Encerrar o ano letivo 2026')
     expect((host.querySelector('form input') as HTMLInputElement).value).toBe('')
