@@ -57,7 +57,9 @@ as habilidades fracas do aluno.
 - Fonte: o mesmo domínio individual do relatório (`calculateStudentMastery`,
   `src/lib/curriculum/studentMastery.ts`), lido das correções **revisadas** e
   com **presença** das provas formais (`exam_kind = 'prova'`) da disciplina,
-  série e ano letivo do lote. O professor só enxerga a evidência das provas
+  série e ano letivo do lote. Atividades impressas corrigidas entram na teia
+  e no domínio do relatório, mas **não** no diagnóstico da recuperação
+  (`RESULT_EVIDENCE_KINDS`, decisão de 14/12/2026). O professor só enxerga a evidência das provas
   atribuídas a ele (mesma regra de `masteryData.ts`).
 - Semestre e ano todo: as evidências dos bimestres do período somam numa
   leitura só por habilidade (`evidenceForPeriod`, `periodBimesters`). Na

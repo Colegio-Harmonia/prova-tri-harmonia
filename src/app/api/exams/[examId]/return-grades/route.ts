@@ -10,16 +10,23 @@ import { createCourseWork, listSubmissions, patchAndReturnGrade, isInsufficientS
 import { sendChatGradesReturnedNotification } from '@/lib/notifications/googleChat'
 import { getExamCompletionSummary } from '@/lib/corrections/examCompletion'
 import { CLASSROOM_MAX_POINTS, gradeOnClassroomScale } from '@/lib/classroom/gradeScale'
+import { usesPrintedAnswerSheets } from '@/lib/exams/activityWorkflow'
+import { activityUsesClassroomForm } from '@/lib/exams/activityClassroomForm'
 
-function examCourseWorkTitle(bimester: number | null): string {
-  return bimester ? `Avaliação ${bimester}º Bimestre` : 'Avaliação'
+type CourseWorkExam = { id: number; examKind: string; subject: string; bimester: number | null }
+
+// Atividade impressa (14/12/2026) lança nota como a prova. Cada atividade tem
+// o próprio título no Classroom: a turma recebe várias no mesmo bimestre.
+function examCourseWorkTitle(exam: CourseWorkExam): string {
+  if (exam.examKind === 'atividade') return `Atividade ${exam.subject}${exam.bimester ? ` — ${exam.bimester}º Bimestre` : ''} (nº ${exam.id})`
+  return exam.bimester ? `Avaliação ${exam.bimester}º Bimestre` : 'Avaliação'
 }
 
 async function createExamCourseWork(params: {
   accessToken: string
   examId: number
   courseId: string
-  bimester: number | null
+  exam: CourseWorkExam
   previousCourseWorkId?: string | null
 }): Promise<{ id: string; recreated: boolean }> {
   return db.transaction(async (tx) => {
@@ -35,8 +42,8 @@ async function createExamCourseWork(params: {
     }
 
     const created = await createCourseWork(params.accessToken, params.courseId, {
-      title: examCourseWorkTitle(params.bimester),
-      description: 'Prova aplicada em papel — nota lançada pela coordenação/professor via Prova-TRI, corrigida fora do Classroom.',
+      title: examCourseWorkTitle(params.exam),
+      description: `${params.exam.examKind === 'atividade' ? 'Atividade aplicada' : 'Prova aplicada'} em papel — nota lançada pela coordenação/professor via Prova-TRI, corrigida fora do Classroom.`,
       maxPoints: CLASSROOM_MAX_POINTS,
     })
     await tx.update(generatedExams).set({ classroomCourseWorkId: created.id }).where(eq(generatedExams.id, params.examId))
@@ -61,8 +68,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   if ('error' in result) return result.error
   const { exam, currentUser } = result
 
-  if (exam.examKind !== 'prova') {
-    return NextResponse.json({ error: 'O lançamento de notas desta tela só está disponível para provas.' }, { status: 422 })
+  // Atividade no Forms já tem a nota no próprio Classroom: lançar aqui
+  // sobrescreveria a correção feita lá.
+  if (!usesPrintedAnswerSheets(exam, await activityUsesClassroomForm(exam))) {
+    return NextResponse.json({ error: 'O lançamento de notas desta tela só está disponível para provas e atividades impressas.' }, { status: 422 })
   }
   if (!CORRECTABLE_STATUSES.includes(exam.status)) {
     return NextResponse.json({ error: 'Só é possível lançar nota depois que a prova foi aplicada.' }, { status: 409 })
@@ -121,7 +130,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
     let courseWorkId = exam.classroomCourseWorkId
     let recreatedCourseWork = false
     if (!courseWorkId) {
-      const created = await createExamCourseWork({ accessToken, examId, courseId: exam.classroomCourseId, bimester: exam.bimester })
+      const created = await createExamCourseWork({ accessToken, examId, courseId: exam.classroomCourseId, exam })
       courseWorkId = created.id
       recreatedCourseWork = created.recreated
     }
@@ -129,15 +138,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
     let submissions
     try {
       await updateCourseWorkMaxPoints(accessToken, exam.classroomCourseId, courseWorkId, CLASSROOM_MAX_POINTS)
-      await updateCourseWorkTitle(accessToken, exam.classroomCourseId, courseWorkId, examCourseWorkTitle(exam.bimester))
+      await updateCourseWorkTitle(accessToken, exam.classroomCourseId, courseWorkId, examCourseWorkTitle(exam))
       submissions = await listSubmissions(accessToken, exam.classroomCourseId, courseWorkId)
     } catch (err) {
       if (!isUnavailableCourseWorkError(err)) throw err
-      const created = await createExamCourseWork({ accessToken, examId, courseId: exam.classroomCourseId, bimester: exam.bimester, previousCourseWorkId: courseWorkId })
+      const created = await createExamCourseWork({ accessToken, examId, courseId: exam.classroomCourseId, exam, previousCourseWorkId: courseWorkId })
       courseWorkId = created.id
       recreatedCourseWork = recreatedCourseWork || created.recreated
       await updateCourseWorkMaxPoints(accessToken, exam.classroomCourseId, courseWorkId, CLASSROOM_MAX_POINTS)
-      await updateCourseWorkTitle(accessToken, exam.classroomCourseId, courseWorkId, examCourseWorkTitle(exam.bimester))
+      await updateCourseWorkTitle(accessToken, exam.classroomCourseId, courseWorkId, examCourseWorkTitle(exam))
       submissions = await listSubmissions(accessToken, exam.classroomCourseId, courseWorkId)
     }
     const submissionIdByStudent = new Map(submissions.map((s) => [s.userId, s.submissionId]))
@@ -166,7 +175,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
     // terminou — best-effort, nunca derruba a resposta se o Chat falhar.
     // Não notifica a si mesmo (coordenação/direção corrigindo a própria
     // prova não precisa de aviso sobre a própria ação).
-    if (granted > 0) {
+    if (granted > 0 && exam.examKind === 'prova') {
       const recipients = await db.query.users.findMany({
         where: and(inArray(users.role, ['coordenacao', 'direcao']), eq(users.active, true), ne(users.id, currentUser.id)),
         columns: { email: true },

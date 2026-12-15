@@ -2,8 +2,113 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
+
+## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
+
+Pedido do usuário: poder arquivar as provas de 2026 para limpar a visão ativa,
+com a regra de que **resultados, notas TRI e histórico do aluno nunca são
+arquivados nem ocultados** junto com a prova. Regras em
+[`ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`](ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md).
+
+- **Migration `0071_exam_archive_metadata.sql`** (aditiva: `archived_by`,
+  `archive_reason` em `generated_exams`). **Não aplicada em nenhum banco.**
+  Aplicar antes de publicar este código.
+- **Arquivadas › Arquivar um ano letivo** (só Coordenação/Direção): prévia,
+  confirmação digitada (`ARQUIVAR 2026`), auditoria em `administrative_audit`
+  e "Desfazer" que devolve só o lote do ano. Fica de fora quem ainda tem
+  trabalho: correção em andamento e prova de recuperação de lote não arquivado.
+- **Resultados blindados:** em prova arquivada, excluir correção e "Limpar
+  scans" passam a recusar (409). A recuperação passou a considerar provas
+  regulares arquivadas no diagnóstico (capítulo e faltas) e para saber quem dá
+  aula da disciplina — antes, arquivar 2026 tiraria do professor a correção da
+  recuperação de 2026 e apagaria evidência do diagnóstico.
+- Testes: 8 de integração com Postgres real (PGlite) comparando correções,
+  nota TRI, domínio, Desempenho (coordenação e professor) e diagnóstico da
+  recuperação antes e depois de arquivar 2026; checado que o teste falha sem
+  cada uma das correções. Contrato de "Limpar scans" ganhou o caso arquivado.
+- No `main`, antes desta mudança, 4 testes de
+  `regenerate-question/route.test.ts` já falhavam (não relacionados).
+- **Ciclo 2 (mesmo branch):** a prova arquivada virou só leitura em todo
+  lugar que grava resultado: 8 rotas, leitor de scan, OCR, roster, folha de
+  recuperação, pontuação e os dois scripts (tabela em
+  `ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`). Nota gravada de prova arquivada não
+  é recalculada; lançar nota no Classroom continua permitido.
+- **Painel inicial** (`/api/stats/dashboard`): contagens feitas no PostgreSQL;
+  só sobem os totais e, das questões com imagem, os campos da regra de imagem
+  aprovada. Teste compara com o cálculo anterior nos mesmos dados.
+- **Diagnóstico da recuperação**: conteúdo da prova carregado uma vez por
+  prova, não por correção. Saída conferida idêntica à do código anterior.
+- **Ciclo 3 (mesmo branch): ano letivo vigente** definido pela coordenação
+  em Configurações (`docs/ANO_LETIVO_VIGENTE.md`). Nenhum código usa mais o
+  ano do relógio (26 pontos trocados, com teste que impede a volta). O catálogo
+  de pré-requisitos não usa planejamento de ano futuro. Desempenho e painel
+  abrem no vigente, com "Todos os anos letivos". Arquivar só ano encerrado.
+  **Ao publicar: gravar 2026 em Configurações.**
+- **Ciclo 4 (mesmo branch): atividade impressa** (`docs/ATIVIDADES_REFORCO_
+  ENEM_AUTOGERIDAS.md`). A atividade FI/FII segue o caminho da prova:
+  finalizada → impressa (cartão com QR por aluno) → aplicada → scan → correção
+  → lançar notas no Classroom. O criador faz cada passo. Novas atividades não
+  criam mais Google Forms; as já publicadas no Forms seguem como estavam.
+  Máximo de 22 questões (15 objetivas no cartão). Teia, domínio e trajetória
+  passam a contar as questões de atividade com o mesmo peso da prova e mostram
+  a origem dos itens; recuperação, painel e médias seguem só com provas.
+  Sem migration. 10 testes de integração (PGlite), 12 mutações conferidas.
+- **Ciclo 5 (mesmo branch): histórico do aluno** (`docs/HISTORICO_DO_ALUNO.md`).
+  Aba "Histórico" no relatório individual: provas, atividades impressas e
+  recuperações de todos os anos, inclusive arquivadas, com faltas e média das
+  provas por ano. Nota oficial (TRI ou percentual, como gravada) no Histórico
+  e na aba Avaliações. Arquivadas ganhou abas por tipo; recuperação arquivada
+  fica só para consulta (a API recusa restaurar). **Migration
+  `0072_exam_corrections_student_idx.sql`** (aditiva, só índice), não aplicada.
+- **Orçamento de tamanho:** `test:performance-budget` parava na primeira rota
+  acima do limite e escondia as demais; agora mede todas antes de falhar.
+  No `main` (99b2072) já estavam acima `/desempenho` (133,5 KiB), o relatório
+  do aluno (125,7), `/gerar` (120,1) e Revisar (146,0 contra 140). Com esta
+  branch o relatório caiu para 108,3 (limite baixado para 108,5) e `/gerar`
+  ficou abaixo; seguem acima `/desempenho` (133,3) e Revisar (146,2).
+- **Ciclo 6 (mesmo branch, 15/12/2026): Revisar e Desempenho dentro do
+  limite**, sem mudar o que as telas mostram. Revisar carregava o `zod`
+  inteiro só para ler os avisos de qualidade: a leitura foi para
+  `src/lib/exams/qualityDiagnosticsReview.ts` (sem `zod`;
+  `qualityDiagnostics.ts` reexporta para o servidor) e a tela caiu de 146,2
+  para 132,8 KiB. As tabelas de Turma, Coordenação e Escola do `/desempenho`
+  viraram chunk sob demanda (`PerformanceTable.tsx`, com "Carregando
+  tabela…"): 133,3 → 115,9 KiB. Limites baixados ao medido (Revisar 133,5,
+  `/desempenho` 116,5) e Arquivadas entrou no orçamento (127,5). Agora todas
+  as rotas medidas passam; TD-018 atualizado (falta só Revisar chegar à meta
+  de 130).
+- **Ciclo 7 (mesmo branch, 15/12/2026): verificação do GitHub verde de novo.**
+  A `Quality` estava vermelha desde 08/12 (último verde em 07/12, PR #80): o
+  commit `a3c07ae` fez a troca de questão recusar usuário desativado e prova
+  arquivada, mas o usuário falso de `regenerate-question/route.test.ts` não
+  tinha `active`. Teste corrigido, mais 2 testes da recusa (403, nada gerado
+  nem gravado). O mesmo commit trouxe cores fixas em 4 telas (etiqueta de
+  status da Revisar; etiqueta, número da questão e fundo das janelas da
+  Recuperação): agora usam as cores do tema. Nenhuma mudança de regra.
+- **Teste local com dados fictícios e correção em Arquivadas (15/12/2026).**
+  Banco de teste montado pelo `db:bootstrap` oficial (estrutura de produção)
+  mais as migrations `0056` a `0072`, todas aplicadas sem erro; percurso como
+  coordenação e professora (arquivar e desfazer 2025, histórico, Desempenho,
+  Revisar, Recuperação). Resultados intactos depois de arquivar e de desfazer.
+  Achado: depois de arquivar ou desfazer o ano, a lista de Arquivadas só
+  mostrava a mudança ao recarregar a página, e restaurar uma prova na lista
+  não atualizava os números do painel do ano. Corrigido com
+  `ArchivedPageContent.tsx`, que liga os dois (filtros e página da lista são
+  mantidos; o aviso da última ação do painel some quando a lista muda), e 4
+  testes em `ArchivedPageContent.test.tsx`.
+- **Ciclo 8 (15/12/2026): limpeza de sobras na pasta principal.** Foram para a
+  Lixeira do Mac (recuperáveis até esvaziar) a pasta `.prod-reporting-candidate/`
+  inteira (3 GB, quase tudo `node_modules` e `.next`),
+  `src/app/(app)/dashboard/EnemDashboard.tsx.bak` (versão anterior ao primeiro
+  commit) e `tsconfig.json.bak` (cópia idêntica no git). Nada rastreado mudou;
+  as mudanças da outra sessão na pasta principal ficaram intactas. A pasta
+  candidata tinha 13 arquivos sem cópia em branch, tag ou GitHub — versões de
+  24/11 de `performance/route.ts` e `DesempenhoPanel.tsx` (a mudança delas
+  entrou no `main` em `a3c07ae`, com outro texto) e 11 scripts temporários
+  (`scripts/_tmp-*`, `test_ocr_run.ts`); o usuário decidiu mandá-los à Lixeira
+  junto (`~/.Trash/prova-tri-prod-reporting-candidate-ciclo8`).
 
 ## Redação manuscrita — 14/12/2026
 

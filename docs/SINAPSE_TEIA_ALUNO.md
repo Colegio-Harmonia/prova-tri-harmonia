@@ -21,9 +21,18 @@ Mostrar, para um aluno, numa só imagem:
 | Retomada | Mesmo código BNCC planejado de novo num bimestre seguinte (peso 0,9) |
 | Correlação observada | Colegas do mesmo ano/segmento/série/disciplina, dentro do escopo de quem consulta |
 
-Só entram correções `revisado`, com presença, de `exam_kind = 'prova'`
-(`evidenceConditions`). Professor vê só as próprias provas, tanto para o aluno
-quanto para os colegas usados nas correlações.
+Só entram correções `revisado`, com presença, de provas e de atividades
+impressas (`exam_kind in ('prova', 'atividade')`, `LEARNING_EVIDENCE_KINDS` em
+`evidenceConditions`, desde 14/12/2026). A questão de atividade pesa como a
+de prova; cada nó mostra quantos itens vieram de cada uma
+(`activityItemCount`). Atividade sem bimestre usa o bimestre da habilidade no
+Planejamento (se ela aparece em mais de um, o da data de aplicação, senão o
+planejado mais recente antes dela, senão o primeiro; fora do Planejamento,
+vale a data). Atividade publicada no Forms não tem correção aqui e não entra.
+O mesmo vale para o domínio por habilidade e a trajetória. A recuperação, o
+painel e o Desempenho continuam só com provas (`RESULT_EVIDENCE_KINDS`).
+Professor vê só as próprias avaliações, tanto para o aluno quanto para os
+colegas usados nas correlações.
 
 ## Regras (`src/lib/curriculum/skillNetwork.ts`)
 

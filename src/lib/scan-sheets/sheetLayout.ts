@@ -1,4 +1,5 @@
 import type { ExamQuestion } from '@/lib/gemini/examSchema'
+import { ANSWER_CARD_MAX_OBJECTIVES } from '@/lib/exams/activityPrintLimits'
 
 export const CURRENT_SHEET_LAYOUT = 'PTR3'
 
@@ -32,7 +33,7 @@ export type PlannedSheetPage =
 export function planSheetPages(questions: ExamQuestion[]): PlannedSheetPage[] {
   const objective = questions.filter((question) => question.type === 'objetiva')
   const discursive = questions.filter((question) => question.type === 'descritiva')
-  if (objective.length > 15) throw new Error('O cartão-resposta aceita no máximo 15 questões objetivas.')
+  if (objective.length > ANSWER_CARD_MAX_OBJECTIVES) throw new Error(`O cartão-resposta aceita no máximo ${ANSWER_CARD_MAX_OBJECTIVES} questões objetivas.`)
   for (const question of objective) {
     const count = question.alternatives?.length ?? 0
     if (count < SHEET_MIN_ALTERNATIVES || count > SHEET_MAX_ALTERNATIVES) throw new Error(`A questão ${question.number} precisa ter quatro ou cinco alternativas para o cartão-resposta.`)

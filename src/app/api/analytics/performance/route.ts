@@ -11,6 +11,7 @@ import type { Segment } from '@/types/exam'
 import { decideResultOrganization, type ResultOrganizationDecisionInput, type ResultOrganizationScope } from '@/lib/ai/resultOrganizationDecision'
 import { IMPORTED_SOLO_PLACEHOLDER, SOLO_EXPECTED_LEVELS, SOLO_OBSERVED_LEVELS } from '@/lib/pedagogical/soloReviewTypes'
 import { SOLO_AUTOMATIC_PREFIX, soloInputVersion } from '@/lib/pedagogical/soloAutomationPolicy'
+import { officialScoreOf, type OfficialScore } from '@/lib/scoring/officialScore'
 
 const BLOOM_LEVELS = ['lembrar', 'compreender', 'aplicar', 'analisar', 'avaliar', 'criar'] as const
 const DOK_LEVELS = ['DOK_1', 'DOK_2', 'DOK_3', 'DOK_4'] as const
@@ -75,6 +76,8 @@ type StudentProfileAccumulator = {
     grade: number
     evaluatedItems: number
     pendingItems: number
+    // Nota oficial gravada na pontuação (TRI ou percentual), para o relatório do aluno.
+    officialScore: OfficialScore | null
   }>
 }
 
@@ -303,6 +306,7 @@ export async function GET(req: NextRequest) {
       classroomStudentId: examCorrections.classroomStudentId,
       studentName: examCorrections.studentName,
       answers: examCorrections.answers,
+      scoreResult: examCorrections.scoreResult,
     })
     .from(examCorrections)
     .innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id))
@@ -650,6 +654,7 @@ export async function GET(req: NextRequest) {
       grade,
       evaluatedItems,
       pendingItems,
+      officialScore: officialScoreOf(row.scoreResult),
     })
     studentProfiles.set(profileKey, studentProfile)
 

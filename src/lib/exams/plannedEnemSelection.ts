@@ -9,6 +9,7 @@ import { pickTargetEnemSkill, pickTargetSkills } from './targetSkills'
 import { planningTargetForUnit } from './planningAlignment'
 import type { CurriculumSelection, CurriculumPlanItem } from '@/types/exam'
 import { mapInBatches } from './questionConcurrency'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 export type EnemCandidate = {
   id: number; year: number; question_index: number; language: string | null
@@ -22,10 +23,11 @@ export type EnemAssignment = { questionId: number; slotNumber: number; alignment
 
 export async function loadPlanningQuestionHistory(context: { subject: string; gradeYear: number; academicYear?: number; classLabel?: string; curriculumPlanId?: number }): Promise<ExamQuestion[]> {
   if (!context.classLabel?.trim() && !context.curriculumPlanId) return []
+  const academicYear = context.academicYear ?? await getCurrentAcademicYear()
   const rows = await db.execute<{ questions: ExamQuestion[] }>(sql`
     SELECT generation_payload->'questions' AS questions FROM generated_exams
     WHERE subject=${context.subject} AND grade_year=${context.gradeYear}
-      AND academic_year=${context.academicYear ?? new Date().getFullYear()}
+      AND academic_year=${academicYear}
       ${context.classLabel?.trim() ? sql`AND generation_payload->'metadata'->>'classLabel'=${context.classLabel.trim()}` : sql`AND generation_payload->'metadata'->>'curriculumPlanId'=${String(context.curriculumPlanId)}`}
       AND status IN ('aprovado','impresso','aplicado','parcialmente_corrigida','corrigido')
   `)

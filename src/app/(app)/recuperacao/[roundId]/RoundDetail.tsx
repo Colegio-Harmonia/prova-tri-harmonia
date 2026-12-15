@@ -148,7 +148,7 @@ export default function RoundDetail({ roundId, isSuperuser }: { roundId: number;
     <dialog ref={replacementDialog} onClose={() => setReplacement(null)}
       onCancel={event => { if (busy) event.preventDefault() }}
       aria-labelledby="recovery-replace-title" aria-describedby="recovery-replace-description"
-      className="m-auto w-[min(92vw,28rem)] rounded-xl border border-border bg-surface p-5 text-content-primary backdrop:bg-black/50">
+      className="m-auto w-[min(92vw,28rem)] rounded-xl border border-border bg-surface p-5 text-content-primary backdrop:bg-content-primary/50">
       {replacement && <div className="space-y-4">
         <h2 id="recovery-replace-title" className="text-base font-semibold">Tem certeza?</h2>
         <p id="recovery-replace-description" className="text-sm text-content-secondary">
@@ -277,7 +277,7 @@ export default function RoundDetail({ roundId, isSuperuser }: { roundId: number;
             <div className="flex flex-wrap items-center gap-y-1">
               <p className="font-medium text-content-primary">{student.studentName}<AeeTag status={student.aee} /></p>
               {student.status === 'gerada' && <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${reviewApproved
-                ? 'bg-status-success-surface text-status-success-content' : 'bg-neutral-600 text-white'}`}>
+                ? 'bg-status-success-surface text-status-success-content' : 'bg-content-muted text-content-inverse'}`}>
                 {reviewApproved ? 'Revisão aprovada' : 'Revisão pendente'}
               </span>}
             </div>

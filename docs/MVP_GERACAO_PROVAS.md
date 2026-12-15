@@ -451,9 +451,9 @@ abaixo se precisar do contexto de como foram decididos.
    atual; a via n8n/cartão físico permanece só documentada). Não
    construir a via n8n sem antes decidir se ela ainda é necessária dado
    que Classroom já resolve o caso de uso na prática.
-10. **`EnemDashboard.tsx.bak`** é um arquivo órfão (gitignorado via
-    `*.bak`) na pasta do dashboard — sobra de uma edição antiga,
-    inofensivo, pode apagar quando for mexer por perto.
+10. **`EnemDashboard.tsx.bak`** — resolvido em 15/12/2026: a sobra antiga
+    (anterior ao primeiro commit) saiu da pasta principal no Ciclo 8 de
+    `feat/arquivamento-ano-letivo` (foi para a Lixeira do Mac).
 11. **`drizzle-kit generate`/`migrate` estão quebrados** — journal de
     migrations desincronizado (`drizzle/meta/_journal.json` só tem a
     entrada da migration 0000, mas existem migrations manuais depois

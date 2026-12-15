@@ -9,6 +9,7 @@ import { calculateCurriculumCoverage } from '@/lib/curriculum/coverage'
 import { db } from '@/db/client'
 import { pedagogicalInterventions } from '@/db/schema'
 import { eq } from 'drizzle-orm'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 const SEGMENT_LABEL: Record<string, string> = { 'anos-iniciais': 'Anos iniciais', 'anos-finais': 'Anos finais', 'ensino-medio': 'Ensino médio' }
 
@@ -16,7 +17,7 @@ const SEGMENT_LABEL: Record<string, string> = { 'anos-iniciais': 'Anos iniciais'
 // Coordenação/direção: escola inteira, por segmento e por disciplina.
 export async function GET(req: NextRequest) {
   return withViewer(async (viewer) => {
-    const academicYear = Number(req.nextUrl.searchParams.get('academicYear')) || new Date().getFullYear()
+    const academicYear = Number(req.nextUrl.searchParams.get('academicYear')) || await getCurrentAcademicYear()
     const plans = await listPlans(viewer, { academicYear })
     const skills = await plannedSkillsByPlan(plans.map((plan) => plan.id))
     const evidence = plans.length ? await loadScopeEvidence({ academicYear }) : null

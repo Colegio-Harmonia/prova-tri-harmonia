@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanReadings, examScanUploads, examSheetAssignments, generatedExams, generationJobs } from '@/db/schema'
+import { isExamArchived, SCAN_EXAM_ARCHIVED } from '@/lib/exams/archivedExamLock'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { suggestGrade } from '@/lib/gemini/gradeSuggestion'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
@@ -89,6 +90,8 @@ export type QueueDiscursiveTranscriptionsResult = {
 export async function queueDiscursiveTranscriptions(input: QueueDiscursiveTranscriptionsInput): Promise<QueueDiscursiveTranscriptionsResult> {
   const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, input.examId) })
   if (!exam) throw new Error('Prova não encontrada para a fila de transcrição.')
+  // Prova arquivada: o resultado é permanente, então nada entra na fila.
+  if (exam.archivedAt) return { queued: 0, skipped: 0, unavailable: 0 }
   const plan = discursiveQuestionPlan(exam)
   const assignments = await db.query.examSheetAssignments.findMany({ where: and(eq(examSheetAssignments.examId, input.examId), input.correctionId ? eq(examSheetAssignments.examCorrectionId, input.correctionId) : undefined) })
   if (!assignments.length) return { queued: 0, skipped: 0, unavailable: 0 }
@@ -244,6 +247,11 @@ export async function executeDiscursiveTranscriptionJob(input: { examId: number;
   let reading = await db.query.examScanReadings.findFirst({ where: and(eq(examScanReadings.pageId, row.pageId), eq(examScanReadings.questionNumber, input.questionNumber)) })
   if (!reading) throw new Error('Leitura discursiva da fila não encontrada.')
   if (reading.reviewStatus === 'accepted' || reading.reviewStatus === 'rejected' || reading.suggestedTranscription) return { skipped: true }
+  // Arquivada depois de entrar na fila: não chama o OCR nem grava resposta.
+  if (exam.archivedAt) {
+    await db.update(examScanReadings).set({ exceptionCode: SCAN_EXAM_ARCHIVED, updatedAt: new Date() }).where(eq(examScanReadings.id, reading.id))
+    return { skipped: true, archived: true }
+  }
   await db.update(examScanReadings).set({ exceptionCode: 'OCR_PROCESSING', updatedAt: new Date() }).where(eq(examScanReadings.id, reading.id))
 
   try {
@@ -301,6 +309,8 @@ export async function executeDiscursiveTranscriptionJob(input: { examId: number;
         // Várias questões de uma mesma folha são transcritas em paralelo. O
         // lock evita que uma gravação do JSON de respostas apague a outra.
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${row.correctionId})`)
+        // Arquivada durante o OCR: o resultado do aluno fica como estava.
+        if (await isExamArchived(input.examId, tx)) return
         const correction = await tx.query.examCorrections.findFirst({ where: eq(examCorrections.id, row.correctionId) })
         if (!correction) return
         const answers = (correction.answers as CorrectionAnswer[]).map((answer) => {
@@ -370,6 +380,11 @@ export async function executeDiscursivePageTranscriptionJob(input: { examId: num
   })
   if (!pending.length) return { skipped: true, pageId: row.pageId, questionNumbers: input.questionNumbers }
   const pendingReadings = pending.map(({ questionNumber }) => readingByQuestion.get(questionNumber)!).filter(Boolean)
+  // Arquivada depois de entrar na fila: não chama o OCR nem grava resposta.
+  if (exam.archivedAt) {
+    await db.update(examScanReadings).set({ exceptionCode: SCAN_EXAM_ARCHIVED, updatedAt: new Date() }).where(inArray(examScanReadings.id, pendingReadings.map((reading) => reading.id)))
+    return { skipped: true, archived: true, pageId: row.pageId, questionNumbers: input.questionNumbers }
+  }
   await db.update(examScanReadings).set({ exceptionCode: 'OCR_PROCESSING', updatedAt: new Date() }).where(inArray(examScanReadings.id, pendingReadings.map((reading) => reading.id)))
 
   const canonical = await downloadPrivateScanBytes(row.canonicalDriveFileId)
@@ -448,6 +463,8 @@ export async function executeDiscursivePageTranscriptionJob(input: { examId: num
     if (correctionUpdates.length) {
       await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${row.correctionId})`)
+        // Arquivada durante o OCR: o resultado do aluno fica como estava.
+        if (await isExamArchived(input.examId, tx)) return
         const correction = await tx.query.examCorrections.findFirst({ where: eq(examCorrections.id, row.correctionId) })
         if (!correction) return
         const answers = (correction.answers as CorrectionAnswer[]).map((answer) => {

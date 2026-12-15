@@ -42,6 +42,7 @@ import type { CurriculumPlanItem, CurriculumSelection } from '@/types/exam'
 import { shouldPreferFundamentalOneVisual } from '@/lib/pedagogical/gradeInstructions'
 import { generateWholeExam, classifyExamDifficulty, assignExamPercentageWeights, type WholeExamBlueprintSlot } from './wholeExamGeneration'
 import { reviewExamVisuals } from './examVisualReview'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 /** Falhas transitórias não devem gastar candidatas nem tentativas da fila. */
 function isTransientProviderFailure(error: unknown): boolean {
@@ -169,7 +170,7 @@ function shouldGenerateWholeExam(params: GenerateExamCoreParams) {
 }
 
 async function generateAndPersistWholeExam(params: {
-  input: GenerateExamCoreParams
+  input: GenerateExamCoreParams & { academicYear: number }
   createdBy: number
   formalAssigneeId?: number
   assessmentKind: AssessmentKind
@@ -265,7 +266,7 @@ async function generateAndPersistWholeExam(params: {
       subject: input.subject,
       segment: input.segment,
       gradeYear: input.gradeYear,
-      academicYear: input.academicYear ?? new Date().getFullYear(),
+      academicYear: input.academicYear,
       classLabel: input.classLabel,
       bimester: input.bimester,
       questionCount: blueprintSlots.length,
@@ -315,7 +316,7 @@ async function generateAndPersistWholeExam(params: {
       acervoHistory: aiQuestions.flatMap((q) => { const key = acervoIdentity(q); return key ? [{ key, statement: q.statement, questionId: q.acervoRef!.questionId }] : [] }),
       segment: input.segment,
       gradeYear: input.gradeYear,
-      academicYear: input.academicYear ?? new Date().getFullYear(),
+      academicYear: input.academicYear,
       subject: input.subject,
       ...(input.classLabel ? { classLabel: input.classLabel } : {}),
       bimester: input.bimester ?? null,
@@ -368,7 +369,7 @@ async function generateAndPersistWholeExam(params: {
       createdBy,
       segment: input.segment,
       gradeYear: input.gradeYear,
-      academicYear: input.academicYear ?? new Date().getFullYear(),
+      academicYear: input.academicYear,
       subject: input.subject,
       bimester: input.bimester ?? null,
       questionCount: allQuestions.length,
@@ -440,6 +441,10 @@ async function generateAndPersistWholeExam(params: {
 }
 
 export async function generateExamCore(params: GenerateExamCoreParams, createdBy: number): Promise<GenerateExamCoreResult> {
+  // Sem ano informado vale o ano letivo vigente definido pela coordenação,
+  // nunca o do relógio (em janeiro o ano ainda pode ser o anterior).
+  const academicYear = params.academicYear ?? await getCurrentAcademicYear()
+  params = { ...params, academicYear }
   const assessmentKind = params.assessmentKind ?? 'padrao'
   const examKind = params.examKind ?? 'prova'
   const creator = await db.query.users.findFirst({ where: (table, { eq }) => eq(table.id, createdBy), columns: { id: true, role: true } })
@@ -737,7 +742,7 @@ export async function generateExamCore(params: GenerateExamCoreParams, createdBy
     // Na prova completa, auto deixa a decisão visual com o gerador.
     // A preferência por imagens nos Anos Iniciais não altera a escolha docente.
     return generateAndPersistWholeExam({
-      input: params,
+      input: { ...params, academicYear },
       createdBy,
       formalAssigneeId,
       assessmentKind,
@@ -1643,7 +1648,7 @@ export async function generateExamCore(params: GenerateExamCoreParams, createdBy
       metadata: {
       segment: params.segment,
       gradeYear: params.gradeYear,
-      academicYear: params.academicYear ?? new Date().getFullYear(),
+      academicYear,
       subject: params.subject,
       ...(params.classLabel ? { classLabel: params.classLabel } : {}),
       bimester: params.bimester ?? null,
@@ -1687,7 +1692,7 @@ export async function generateExamCore(params: GenerateExamCoreParams, createdBy
       createdBy,
       segment: params.segment,
       gradeYear: params.gradeYear,
-      academicYear: params.academicYear ?? new Date().getFullYear(),
+      academicYear,
       subject: params.subject,
       bimester: params.bimester ?? null,
       questionCount: examWithBank.metadata.questionCount,

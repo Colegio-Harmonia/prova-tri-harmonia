@@ -3,16 +3,18 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { createColumnHelper } from '@tanstack/react-table'
-import { DataTable, type DataTableFeatures } from '@/components/ui/data-table'
 import type { SemanticOrganizationView } from '@/components/reports/SemanticOrganizationCard'
-import { BLOOM_LABELS, BLOOM_ORDER, CONFIDENCE_LABELS, DOK_LABELS, DOK_ORDER, StatTile } from './reportPrimitives'
+import { BLOOM_LABELS, BLOOM_ORDER, CONFIDENCE_LABELS, DOK_LABELS, DOK_ORDER, formatPercent, segmentLabel, StatTile, toPercent } from './reportPrimitives'
+import type { ClassroomRow, ManagementRow } from './PerformanceTable'
 import type { BloomDokMatrixData } from './BloomDokMatrix'
 import type { SoloDashboardData } from './SoloDashboard'
 
 const SemanticOrganizationCard = lazy(() => import('@/components/reports/SemanticOrganizationCard'))
 // Matriz Bloom × DOK e painel SOLO só aparecem na visão Bloom: carregados sob demanda para manter o bundle de /desempenho dentro do orçamento.
 const BloomLowerPanels = lazy(() => import('./BloomLowerPanels'))
+// Tabelas (TanStack) das visões Turma, Coordenação e Escola: fora do carregamento inicial.
+const PerformanceTable = lazy(() => import('./PerformanceTable'))
+const tableFallback = <p role="status" className="mt-4 text-sm text-content-secondary">Carregando tabela…</p>
 
 type GroupStats = Record<string, { avg: number | null; count: number }>
 type BloomStats = {
@@ -122,8 +124,6 @@ type Performance = {
   semanticOrganization: SemanticOrganization | null
 }
 type SemanticOrganization = SemanticOrganizationView
-type ManagementRow = { key: string; segment: string; gradeYear: number | null; subject: string | null; average: number | null; uniqueStudents: number; uniqueExams: number; registeredExams: number; pendingExams: number; pendingCorrections: number; reviewedCorrections: number; evaluatedCorrections: number; incompleteCorrections: number }
-type ClassroomRow = { id: string; studentId: string | null; studentName: string; average: number | null; priority: string; assessments: number; evaluatedItems: number }
 type Intervention = { id: number; segment: string; gradeYear: number; subject: string; academicYear: number | null; action: string; ownerName: string; dueDate: string | null; status: 'planejada' | 'em_andamento' | 'concluida' }
 type UserOption = { id: number; name: string }
 type FilterRow = { examId: number; segment: string; gradeYear: number; subject: string; academicYear: number; bimester: number | null; classroomCourseId: string | null; assignedTo: number | null }
@@ -161,57 +161,6 @@ const VIEW_LABELS: Record<ReportView, string> = {
   bncc: 'Análise BNCC',
   perfis: 'Perfis cognitivos',
 }
-
-function toPercent(score: number | null) {
-  return score === null ? null : Math.round(score * 10)
-}
-
-function formatPercent(score: number | null) {
-  const percent = toPercent(score)
-  return percent === null ? '—' : `${percent}%`
-}
-
-function segmentLabel(segment: string) {
-  if (segment === 'ensino-medio') return 'Ensino Médio'
-  if (segment === 'anos-finais') return 'Anos Finais'
-  return 'Anos Iniciais'
-}
-
-const classroomColumnHelper = createColumnHelper<DataTableFeatures, ClassroomRow>()
-const classroomColumns = [
-  classroomColumnHelper.accessor('studentName', { header: 'Aluno' }),
-  classroomColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  classroomColumnHelper.accessor('priority', { header: 'Prioridade' }),
-  classroomColumnHelper.accessor('assessments', { header: 'Avaliações' }),
-  classroomColumnHelper.accessor('evaluatedItems', { header: 'Itens avaliados' }),
-  classroomColumnHelper.display({ id: 'report', header: 'Relatório', enableSorting: false, cell: ({ row }) => <Link href={`/desempenho/relatorio?${row.original.studentId ? `studentId=${encodeURIComponent(row.original.studentId)}&` : ''}aluno=${encodeURIComponent(row.original.studentName)}`} className="inline-flex min-h-8 items-center rounded border border-border px-2 text-xs font-medium text-content-primary hover:bg-surface-subtle">Abrir</Link> }),
-]
-
-const managementColumnHelper = createColumnHelper<DataTableFeatures, ManagementRow>()
-const coordinationColumns = [
-  managementColumnHelper.accessor('segment', { header: 'Segmento', cell: ({ getValue }) => segmentLabel(getValue()) }),
-  managementColumnHelper.accessor('gradeYear', { header: 'Série', cell: ({ getValue }) => getValue() ? `${getValue()}º ano` : '—' }),
-  managementColumnHelper.accessor('subject', { header: 'Disciplina', cell: ({ getValue }) => getValue() ?? '—' }),
-  managementColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  managementColumnHelper.accessor('uniqueStudents', { header: 'Alunos' }),
-  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações revisadas' }),
-  managementColumnHelper.accessor('pendingExams', { header: 'Avaliações aguardando revisão' }),
-  managementColumnHelper.accessor('pendingCorrections', { header: 'Participações aguardando revisão' }),
-  managementColumnHelper.accessor('evaluatedCorrections', { header: 'Participações avaliadas' }),
-  managementColumnHelper.accessor('incompleteCorrections', { header: 'Incompletas' }),
-]
-
-const schoolColumns = [
-  managementColumnHelper.accessor('segment', { header: 'Segmento', cell: ({ getValue }) => segmentLabel(getValue()) }),
-  managementColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  managementColumnHelper.accessor('uniqueStudents', { header: 'Alunos com evidência' }),
-  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações revisadas' }),
-  managementColumnHelper.accessor('pendingExams', { header: 'Avaliações aguardando revisão' }),
-  managementColumnHelper.accessor('pendingCorrections', { header: 'Participações aguardando revisão' }),
-  managementColumnHelper.accessor('reviewedCorrections', { header: 'Participações revisadas' }),
-  managementColumnHelper.accessor('evaluatedCorrections', { header: 'Participações avaliadas' }),
-  managementColumnHelper.accessor('incompleteCorrections', { header: 'Incompletas' }),
-]
 
 function statusBadgeClass(status: BnccStatus) {
   if (status === 'dominio') return 'bg-status-success-surface text-status-success-content'
@@ -897,13 +846,13 @@ function ClassroomView({ data }: { data: Performance }) {
       <div className="rounded border border-border bg-surface p-4">
         <h2 className="font-semibold text-content-primary">Matriz aluno × habilidade prioritária</h2>
         <p className="mt-1 text-xs text-content-muted">Mostra a prioridade BNCC mais urgente de cada aluno. Abra o relatório para ver as evidências e a trajetória.</p>
-        <DataTable className="mt-4" columns={classroomColumns} data={rows} searchableColumnId="studentName" searchPlaceholder="Filtrar alunos..." />
+        <Suspense fallback={tableFallback}><PerformanceTable kind="turma" rows={rows} /></Suspense>
       </div>
     </div>
   )
 }
 
-function InterventionTracker({ groups, academicYear }: { groups: ManagementRow[]; academicYear: string }) {
+function InterventionTracker({ groups, academicYear, currentYear }: { groups: ManagementRow[]; academicYear: string; currentYear: number }) {
   const actionable = groups.filter((group) => group.gradeYear && group.subject)
   const [items, setItems] = useState<Intervention[]>([])
   const [groupKey, setGroupKey] = useState(actionable[0]?.key ?? '')
@@ -921,7 +870,7 @@ function InterventionTracker({ groups, academicYear }: { groups: ManagementRow[]
     event.preventDefault()
     const group = actionable.find((candidate) => candidate.key === groupKey)
     if (!group) return
-    const response = await fetch('/api/analytics/interventions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segment: group.segment, gradeYear: group.gradeYear, subject: group.subject, academicYear: academicYear || new Date().getFullYear(), action, ownerName, dueDate }) })
+    const response = await fetch('/api/analytics/interventions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ segment: group.segment, gradeYear: group.gradeYear, subject: group.subject, academicYear: academicYear || currentYear, action, ownerName, dueDate }) })
     const body = await response.json()
     if (!response.ok) { setMessage(body.error ?? 'Não foi possível salvar.'); return }
     setAction(''); setOwnerName(''); setDueDate(''); setMessage('Intervenção registrada.'); await load()
@@ -944,7 +893,7 @@ function InterventionTracker({ groups, academicYear }: { groups: ManagementRow[]
   </div>
 }
 
-function CoordinationView({ data, academicYear }: { data: Performance; academicYear: string }) {
+function CoordinationView({ data, academicYear, currentYear }: { data: Performance; academicYear: string; currentYear: number }) {
   const priorities = data.management.coordinationGroups
     .filter((group) => group.evaluatedCorrections === 0 || (group.average ?? 10) < 6 || group.incompleteCorrections > 0)
     .sort((a, b) => (a.evaluatedCorrections === 0 ? -1 : 0) - (b.evaluatedCorrections === 0 ? -1 : 0) || (a.average ?? 99) - (b.average ?? 99))
@@ -961,14 +910,14 @@ function CoordinationView({ data, academicYear }: { data: Performance; academicY
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Comparação pedagógica por segmento, série e disciplina</h2>
       <p className="mt-1 text-xs text-content-muted">Cada linha explicita alunos, avaliações e participações do recorte. Use a comparação para localizar apoio pedagógico; ela não mede qualidade docente.</p>
-      <DataTable className="mt-4" columns={coordinationColumns} data={data.management.coordinationGroups} searchableColumnId="subject" searchPlaceholder="Filtrar por disciplina..." />
+      <Suspense fallback={tableFallback}><PerformanceTable kind="coordenacao" rows={data.management.coordinationGroups} /></Suspense>
     </div>
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Encaminhamentos sugeridos</h2>
       <p className="mt-1 text-xs text-content-muted">Lista gerada pelo recorte atual para orientar a reunião pedagógica. Registre abaixo a ação, o responsável e o prazo de acompanhamento.</p>
       {priorities.length ? <ol className="mt-4 space-y-2 text-sm text-content-secondary">{priorities.map((group, index) => <li key={group.key} className="rounded bg-surface-subtle p-3"><span className="font-semibold text-content-primary">{index + 1}. {segmentLabel(group.segment)} · {group.gradeYear}º ano · {group.subject}</span><p className="mt-1">{group.evaluatedCorrections === 0 ? `Há ${group.pendingExams} avaliação(ões) aguardando revisão, com ${group.pendingCorrections} participação(ões) pendente(s), e nenhuma participação revisada para análise.` : group.incompleteCorrections > 0 ? `Revisar ${group.incompleteCorrections} participação(ões) incompleta(s) antes da leitura pedagógica.` : `Desempenho de ${formatPercent(group.average)} em ${group.evaluatedCorrections} participação(ões): planejar retomada e nova verificação com itens equivalentes.`}</p></li>)}</ol> : <p className="mt-3 text-sm text-content-muted">Nenhum encaminhamento automático neste recorte.</p>}
     </div>
-    <InterventionTracker groups={data.management.coordinationGroups} academicYear={academicYear} />
+    <InterventionTracker groups={data.management.coordinationGroups} academicYear={academicYear} currentYear={currentYear} />
   </div>
 }
 
@@ -987,12 +936,16 @@ function SchoolView({ data }: { data: Performance }) {
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Síntese institucional por segmento</h2>
       <p className="mt-1 text-xs text-content-muted">Desempenho descritivo acompanhado dos denominadores. Diferenças entre segmentos podem refletir avaliações e coberturas distintas.</p>
-      <DataTable className="mt-4" columns={schoolColumns} data={data.management.schoolSegments} searchableColumnId="segment" searchPlaceholder="Filtrar por segmento..." />
+      <Suspense fallback={tableFallback}><PerformanceTable kind="escola" rows={data.management.schoolSegments} /></Suspense>
     </div>
   </div>
 }
 
-export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean }) {
+// O filtro de ano abre no ano letivo vigente; "todos" fica explícito na URL
+// para não voltar ao vigente ao trocar de visão.
+const ALL_YEARS = 'todos'
+
+export default function DesempenhoPanel({ isSuperuser, currentYear }: { isSuperuser: boolean; currentYear: number }) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -1006,7 +959,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
   const [courses, setCourses] = useState<CourseOption[]>([])
   const [filters, setFilters] = useState<Filters>(() => ({
     subject: searchParams.get('subject') ?? '', gradeYear: searchParams.get('gradeYear') ?? '', segment: searchParams.get('segment') ?? '',
-    assignedTo: searchParams.get('assignedTo') ?? '', academicYear: searchParams.get('academicYear') ?? '', bimester: searchParams.get('bimester') ?? '',
+    assignedTo: searchParams.get('assignedTo') ?? '', academicYear: searchParams.get('academicYear') ?? String(currentYear), bimester: searchParams.get('bimester') ?? '',
     classroomCourseId: searchParams.get('classroomCourseId') ?? '', examId: searchParams.get('examId') ?? '',
     answerType: searchParams.get('answerType') === 'objetiva' || searchParams.get('answerType') === 'descritiva' ? searchParams.get('answerType') ?? '' : '',
   }))
@@ -1016,14 +969,29 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
   const permittedOptions = useMemo(() => ({
     subjects: [...new Set(filterRows.map((row) => row.subject))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     gradeYears: [...new Set(filterRows.filter((row) => !filters.segment || row.segment === filters.segment).map((row) => row.gradeYear))].sort((a, b) => a - b),
-    academicYears: [...new Set(filterRows.map((row) => row.academicYear))].sort((a, b) => b - a),
-  }), [filterRows, filters.segment])
+    academicYears: [...new Set([currentYear, ...filterRows.map((row) => row.academicYear)])].sort((a, b) => b - a),
+  }), [filterRows, filters.segment, currentYear])
+  // Ano que vai para a consulta: vazio quando "todos os anos".
+  const selectedYear = filters.academicYear === ALL_YEARS ? '' : filters.academicYear
 
   const filterQuery = useMemo(() => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
     return params.toString()
   }, [filters])
+  // Fila SOLO e relatório não conhecem "todos": sem ano, já somam todos.
+  const scopeQuery = useMemo(() => {
+    const params = new URLSearchParams(filterQuery)
+    if (!selectedYear) params.delete('academicYear')
+    return params.toString()
+  }, [filterQuery, selectedYear])
+  // O relatório do aluno é o histórico de toda a vida escolar: só restringe
+  // o ano quando ele foi escolhido de propósito (diferente do vigente).
+  const studentReportQuery = useMemo(() => {
+    const params = new URLSearchParams(scopeQuery)
+    if (selectedYear === String(currentYear)) params.delete('academicYear')
+    return params.toString()
+  }, [scopeQuery, selectedYear, currentYear])
 
   function setFilter(key: keyof Filters, value: string) {
     const next = { ...filters, [key]: value }
@@ -1040,7 +1008,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
     if (view !== 'geral') params.set('visao', view)
     return `/desempenho${params.size ? `?${params.toString()}` : ''}`
   }
-  const soloReviewHref = isSuperuser ? `/desempenho/revisao-solo${filterQuery ? `?${filterQuery}` : ''}` : undefined
+  const soloReviewHref = isSuperuser ? `/desempenho/revisao-solo${scopeQuery ? `?${scopeQuery}` : ''}` : undefined
 
   function exportCsv() {
     if (!data?.overall) return
@@ -1097,7 +1065,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
     if (filters.gradeYear) params.set('gradeYear', filters.gradeYear)
     if (filters.segment) params.set('segment', filters.segment)
     if (isSuperuser && filters.assignedTo) params.set('assignedTo', filters.assignedTo)
-    if (filters.academicYear) params.set('academicYear', filters.academicYear)
+    if (selectedYear) params.set('academicYear', selectedYear)
     if (filters.bimester) params.set('bimester', filters.bimester)
     if (filters.classroomCourseId) params.set('classroomCourseId', filters.classroomCourseId)
     if (filters.examId) params.set('examId', filters.examId)
@@ -1116,7 +1084,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
       })
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuperuser, activeView, deferredSubject, filters.gradeYear, filters.segment, filters.assignedTo, filters.academicYear, filters.bimester, filters.classroomCourseId, filters.examId, filters.answerType])
+  }, [isSuperuser, activeView, deferredSubject, filters.gradeYear, filters.segment, filters.assignedTo, selectedYear, filters.bimester, filters.classroomCourseId, filters.examId, filters.answerType])
 
   if (error) return <p role="alert" className="text-sm text-status-danger-content">{error}</p>
   if (!data) return <p role="status" aria-live="polite" className="text-sm text-content-muted">Carregando…</p>
@@ -1145,11 +1113,11 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>}
-          <select aria-label="Ano letivo" value={filters.academicYear} onChange={(e) => setFilter('academicYear', e.target.value)} className="rounded border border-border bg-canvas px-2 py-2 text-sm"><option value="">Todos os anos letivos</option>{permittedOptions.academicYears.map((year) => <option key={year} value={year}>{year}</option>)}</select>
+          <select aria-label="Ano letivo" value={filters.academicYear} onChange={(e) => setFilter('academicYear', e.target.value)} className="rounded border border-border bg-canvas px-2 py-2 text-sm">{permittedOptions.academicYears.map((year) => <option key={year} value={year}>{year}{year === currentYear ? ' (vigente)' : ''}</option>)}<option value={ALL_YEARS}>Todos os anos letivos</option></select>
           <select aria-label="Bimestre" value={filters.bimester} onChange={(e) => setFilter('bimester', e.target.value)} className="rounded border border-border bg-canvas px-2 py-2 text-sm"><option value="">Todos os bimestres</option>{[1, 2, 3, 4].map((b) => <option key={b} value={b}>{b}º bimestre</option>)}</select>
           <select aria-label="Tipo de questão" value={filters.answerType} onChange={(e) => setFilter('answerType', e.target.value)} className="rounded border border-border bg-canvas px-2 py-2 text-sm"><option value="">Objetivas e discursivas</option><option value="objetiva">Só objetivas</option><option value="descritiva">Só discursivas</option></select>
           </div>
-          <div className="mt-3 flex justify-end"><button type="button" onClick={() => { const cleared = { subject: '', gradeYear: '', segment: '', assignedTo: '', academicYear: '', bimester: '', classroomCourseId: '', examId: '', answerType: '' }; setFilters(cleared); router.replace(activeView === 'geral' ? pathname : `${pathname}?visao=${activeView}`, { scroll: false }) }} className="min-h-9 rounded border border-border px-3 text-sm text-content-secondary">Limpar filtros</button></div>
+          <div className="mt-3 flex justify-end"><button type="button" onClick={() => { const cleared = { subject: '', gradeYear: '', segment: '', assignedTo: '', academicYear: String(currentYear), bimester: '', classroomCourseId: '', examId: '', answerType: '' }; setFilters(cleared); router.replace(activeView === 'geral' ? pathname : `${pathname}?visao=${activeView}`, { scroll: false }) }} className="min-h-9 rounded border border-border px-3 text-sm text-content-secondary">Limpar filtros</button></div>
       </fieldset>
 
       <nav className="flex flex-wrap gap-2 border-b border-border pb-3" aria-label="Visões de desempenho">
@@ -1211,7 +1179,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
         </div>
       </>}
       {activeView === 'turma' && <ClassroomView data={data} />}
-      {activeView === 'coordenacao' && <CoordinationView data={data} academicYear={filters.academicYear} />}
+      {activeView === 'coordenacao' && <CoordinationView data={data} academicYear={selectedYear} currentYear={currentYear} />}
       {activeView === 'escola' && <SchoolView data={data} />}
 
       {activeView === 'bloom' && <>
@@ -1235,7 +1203,7 @@ export default function DesempenhoPanel({ isSuperuser }: { isSuperuser: boolean 
           <input id="student-search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Filtrar por nome" className="mt-2 w-full max-w-sm rounded border border-border bg-canvas px-3 py-2 text-sm text-content-primary" />
           <p className="mt-2 text-xs text-content-secondary">Os filtros de segmento, série, ano e bimestre acima também delimitam os perfis exibidos.</p>
         </div>
-        <CognitiveProfiles profiles={data.cognitiveProfiles} studentSearch={studentSearch} reportQuery={filterQuery} />
+        <CognitiveProfiles profiles={data.cognitiveProfiles} studentSearch={studentSearch} reportQuery={studentReportQuery} />
       </>}
 
       {activeView === 'geral' && data.topMissedQuestions.length > 0 && (

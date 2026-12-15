@@ -20,7 +20,7 @@ import { db } from '@/db/client'
 import { curriculumPlans, curriculumPlanVersions, examCorrections, generatedExams, generationJobs, recoveryRounds, recoveryStudents, users, type RecoveryContentPlanItem, type RecoveryRoundStatus, type RecoverySkill } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { calculateStudentMastery } from '@/lib/curriculum/studentMastery'
-import { canonicalSubject, evidenceConditions, loadEvidence } from '@/lib/curriculum/masteryData'
+import { canonicalSubject, evidenceConditions, loadEvidence, RESULT_EVIDENCE_KINDS } from '@/lib/curriculum/masteryData'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
 import type { CorrectionAnswer } from '@/types/correction'
 import { PLAN_VERSION_STATUS_FOR_GENERATION } from '@/lib/curriculum/planCurriculum'
@@ -236,8 +236,9 @@ async function missedBimestersByStudent(round: Round, viewer: Viewer, presentBim
     .where(and(
       eq(examCorrections.attendanceStatus, 'ausente'),
       isNotNull(examCorrections.classroomStudentId),
+      // Prova regular arquivada continua valendo: arquivar só tira a prova da
+      // lista ativa, nunca o resultado (nem a falta) do aluno.
       eq(generatedExams.examKind, 'prova'),
-      isNull(generatedExams.archivedAt),
       eq(generatedExams.academicYear, round.academicYear),
       eq(generatedExams.segment, round.segment),
       eq(generatedExams.gradeYear, round.gradeYear),
@@ -264,19 +265,30 @@ async function missedBimestersByStudent(round: Round, viewer: Viewer, presentBim
 async function chapterEvidenceByStudent(round: Round, viewer: Viewer, plannedCodes: Set<string>) {
   const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
   const bimesters = periodBimesters(round)
+  // O conteúdo da prova não vem junto de cada correção (uma turma repetiria o
+  // mesmo JSON dezenas de vezes): é carregado uma vez por prova, depois.
   const rows = await db.select({
+    examId: generatedExams.id,
     subject: generatedExams.subject,
     bimester: generatedExams.bimester,
-    generationPayload: generatedExams.generationPayload,
     answers: examCorrections.answers,
     classroomStudentId: examCorrections.classroomStudentId,
-  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params), isNull(generatedExams.archivedAt)))
+  }).from(examCorrections).innerJoin(generatedExams, eq(examCorrections.examId, generatedExams.id)).where(and(...evidenceConditions(viewer, params, RESULT_EVIDENCE_KINDS)))
   const subject = canonicalSubject(round.subject)
+  const relevant = rows.filter((row): row is typeof row & { classroomStudentId: string; bimester: number } =>
+    Boolean(row.classroomStudentId) && row.bimester != null && canonicalSubject(row.subject) === subject
+    && (!bimesters || bimesters.includes(row.bimester)))
+  const examIds = [...new Set(relevant.map((row) => row.examId))]
+  const payloads = examIds.length
+    ? await db.select({ id: generatedExams.id, generationPayload: generatedExams.generationPayload }).from(generatedExams).where(inArray(generatedExams.id, examIds))
+    : []
+  const questionsByExam = new Map(payloads.map((exam) => [
+    exam.id,
+    new Map(((exam.generationPayload as ExamGenerationResult).questions ?? []).map((question) => [question.number, question])),
+  ]))
   const byStudent = new Map<string, ChapterEvidence[]>()
-  for (const row of rows) {
-    if (!row.classroomStudentId || row.bimester == null || canonicalSubject(row.subject) !== subject) continue
-    if (bimesters && !bimesters.includes(row.bimester)) continue
-    const questions = new Map(((row.generationPayload as ExamGenerationResult).questions ?? []).map((question) => [question.number, question]))
+  for (const row of relevant) {
+    const questions = questionsByExam.get(row.examId) ?? new Map<number, ExamGenerationResult['questions'][number]>()
     const answers = Array.isArray(row.answers) ? row.answers as CorrectionAnswer[] : []
     for (const answer of answers) {
       const question = questions.get(answer.questionNumber)
@@ -307,7 +319,8 @@ export async function diagnoseStudents(round: Round, viewer: Viewer, chapters?: 
   const units = chapters ?? await roundCurriculum(round).then((curriculum) => curriculum.chapters).catch(() => [] as RecoveryChapter[])
   const plannedCodes = new Set(units.flatMap((unit) => unit.codes.map((code) => code.toUpperCase())))
   const params = new URLSearchParams({ subject: round.subject, gradeYear: String(round.gradeYear), academicYear: String(round.academicYear), segment: round.segment })
-  const { evidence } = await loadEvidence(evidenceConditions(viewer, params))
+  // Quem vai para a recuperação sai só das provas; atividade não entra (14/12/2026).
+  const { evidence } = await loadEvidence(evidenceConditions(viewer, params, RESULT_EVIDENCE_KINDS))
   const subject = canonicalSubject(round.subject)
   const ofSubject = evidence.filter((item) => canonicalSubject(item.subject) === subject && item.studentKey.startsWith('classroom:'))
   const presentBimesters = new Map<string, Set<number>>()
@@ -374,7 +387,7 @@ async function enqueueStudentExam(round: Round, recoveryStudentId: number, conte
 
 /** Prova substituída ou de aluno removido sai das listas sem apagar histórico. */
 async function archiveExam(examId: number | null) {
-  if (examId) await db.update(generatedExams).set({ archivedAt: new Date() }).where(eq(generatedExams.id, examId))
+  if (examId) await db.update(generatedExams).set({ archivedAt: new Date(), archiveReason: 'recuperacao_substituida' }).where(eq(generatedExams.id, examId))
 }
 
 /**
@@ -539,7 +552,7 @@ export async function archivePublishedRecoveryExam(round: Round, studentId: numb
     if (!student.contentPlan.length) throw new RecoveryError('A matriz anterior não está disponível para retomar a conferência.', 422)
 
     const now = new Date()
-    await tx.update(generatedExams).set({ archivedAt: now }).where(eq(generatedExams.id, examId))
+    await tx.update(generatedExams).set({ archivedAt: now, archivedBy: viewer.id, archiveReason: 'recuperacao_substituida' }).where(eq(generatedExams.id, examId))
     await tx.update(recoveryStudents).set({
       status: 'planejado', examId: null, jobId: null, aeeAdaptation: null, normalReviewHash: null, updatedAt: now,
     }).where(eq(recoveryStudents.id, studentId))

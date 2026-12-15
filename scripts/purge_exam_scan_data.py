@@ -11,6 +11,9 @@ O script nao acessa nem remove arquivos no Google Drive.
 Por padrão, vínculos de folha e correções são preservados. Use
 --reset-corrections para zerar as respostas e avaliações, sem apagar os
 vínculos/QRs já emitidos.
+
+Prova arquivada é recusada: o resultado dos alunos é histórico permanente
+(mesma regra de src/lib/exams/archivedExamLock.ts). Restaure a prova antes.
 """
 
 from __future__ import annotations
@@ -71,6 +74,13 @@ def count_rows(connection: Any, exam_id: int) -> dict[str, int]:
     with connection.cursor() as cursor:
         cursor.execute(query, (exam_id,) * 5)
         return dict(cursor.fetchall())
+
+
+def exam_archived(connection: Any, exam_id: int) -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT archived_at IS NOT NULL FROM generated_exams WHERE id = %s", (exam_id,))
+        row = cursor.fetchone()
+        return bool(row and row[0])
 
 
 def count_corrections(connection: Any, exam_id: int) -> int:
@@ -165,9 +175,19 @@ def main() -> int:
             print(f"Prova {args.exam_id}: " + ", ".join(f"{name}={total}" for name, total in counts.items()))
             if args.reset_corrections:
                 print(f"Correções a resetar={count_corrections(connection, args.exam_id)}")
+            archived = exam_archived(connection, args.exam_id)
             if args.dry_run:
+                if archived:
+                    print("Prova arquivada: a limpeza seria recusada. Restaure a prova antes.")
                 print("Dry run: nenhum dado foi alterado.")
                 return 0
+            if archived:
+                print(
+                    f"Recusado: a prova {args.exam_id} está arquivada e o resultado dos alunos é permanente. "
+                    "Restaure a prova antes de limpar os scans.",
+                    file=sys.stderr,
+                )
+                return 1
 
             deleted = delete_database_data(connection, args.exam_id)
             if args.reset_corrections:

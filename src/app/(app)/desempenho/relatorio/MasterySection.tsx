@@ -10,7 +10,7 @@ import MasteryCharts from './MasteryCharts'
 export type MasteryResponse = {
   rows: StudentMasteryRow[]
   consolidated: { bySubjectBimester: MasteryConsolidation[]; bySubject: MasteryConsolidation[] }
-  summary: { plannedSkillCount: number; observedSkillCount: number; outsidePlanCount: number; limitedBySampleCount: number; levelCounts: Record<MasteryLevel, number> }
+  summary: { plannedSkillCount: number; observedSkillCount: number; outsidePlanCount: number; limitedBySampleCount: number; activityItemCount?: number; levelCounts: Record<MasteryLevel, number> }
   rules: { minItemsForReading: number; minItemsForMastery: number; minAssessmentsForMastery: number; masteryPercent: number; nearMasteryPercent: number }
 }
 
@@ -31,6 +31,12 @@ function masteryBadge(level: MasteryLevel) {
 
 function formatMastery(value: number | null) { return value === null ? '—' : `${value.toLocaleString('pt-BR')}%` }
 
+/** Origem dos itens: provas e atividades impressas contam com o mesmo peso. */
+export function itemSourceLabel(row: Pick<StudentMasteryRow, 'itemCount' | 'activityItemCount'>) {
+  const fromExams = row.itemCount - row.activityItemCount
+  return `${fromExams} de prova · ${row.activityItemCount} de atividade`
+}
+
 const masteryColumnHelper = createColumnHelper<DataTableFeatures, StudentMasteryRow>()
 const baseMasteryColumns = [
   masteryColumnHelper.accessor((row) => `${row.code} ${row.description ?? ''} ${row.subject} ${MASTERY_LEVEL_LABELS[row.level]}`, {
@@ -39,7 +45,7 @@ const baseMasteryColumns = [
   masteryColumnHelper.accessor('subject', { header: 'Disciplina' }),
   masteryColumnHelper.accessor((row) => `${row.academicYear}.${row.bimester}`, { id: 'periodo', header: 'Período', cell: ({ row }) => `${row.original.bimester}º bim. / ${row.original.academicYear}` }),
   masteryColumnHelper.accessor('masteryPercent', { header: 'Aproveitamento', cell: ({ row }) => <span>{formatMastery(row.original.masteryPercent)}{row.original.level === 'evidencia_insuficiente' && <span className="block text-xs text-content-muted">preliminar</span>}</span> }),
-  masteryColumnHelper.accessor('itemCount', { header: 'Itens / avaliações', cell: ({ row }) => `${row.original.itemCount} / ${row.original.assessmentCount}` }),
+  masteryColumnHelper.accessor('itemCount', { header: 'Itens / avaliações', cell: ({ row }) => <span>{row.original.itemCount} / {row.original.assessmentCount}{row.original.activityItemCount > 0 && <span className="block text-xs text-content-muted">{itemSourceLabel(row.original)}</span>}</span> }),
   masteryColumnHelper.accessor('level', { header: 'Leitura', cell: ({ row }) => <span><span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${masteryBadge(row.original.level)}`}>{MASTERY_LEVEL_LABELS[row.original.level]}</span>{row.original.limitedBySample && <span className="mt-1 block text-xs text-content-muted">limitado pela amostra</span>}</span> }),
   masteryColumnHelper.accessor('planned', { header: 'Planejada', cell: ({ getValue }) => getValue() ? 'Sim' : 'Não' }),
 ]
@@ -65,7 +71,7 @@ export default function MasterySection({ mastery, error: masteryError, studentNa
 
       <section className="rounded border border-border bg-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold text-content-primary">Domínio das habilidades planejadas</h2><p className="mt-1 text-xs text-content-secondary">Use a ação da habilidade para abrir uma atividade de recuperação já preenchida para este aluno.</p></div>{enemContext && <Link href={enemUrl(enemContext, studentName, studentId)} className="inline-flex min-h-10 items-center rounded bg-action-primary px-3 py-2 text-sm font-semibold text-action-primary-foreground hover:bg-action-primary-hover">Preparar Reforço ENEM</Link>}</div>
-        <p className="mt-2 text-sm text-content-secondary">Aproveitamento = pontos obtidos ÷ pontos possíveis nas questões revisadas da habilidade, respeitando o peso de cada questão e a nota parcial das discursivas.{mastery && ` Com menos de ${mastery.rules.minItemsForReading} itens a leitura fica como evidência insuficiente; domínio no bimestre exige ao menos ${mastery.rules.minItemsForMastery} itens em ${mastery.rules.minAssessmentsForMastery} avaliações do mesmo bimestre e ${mastery.rules.masteryPercent}% de aproveitamento.`}</p>
+        <p className="mt-2 text-sm text-content-secondary">Aproveitamento = pontos obtidos ÷ pontos possíveis nas questões revisadas da habilidade, de provas e de atividades impressas, com o mesmo peso por questão e a nota parcial das discursivas. A recuperação e as médias do painel usam só as provas.{mastery && ` Com menos de ${mastery.rules.minItemsForReading} itens a leitura fica como evidência insuficiente; domínio no bimestre exige ao menos ${mastery.rules.minItemsForMastery} itens em ${mastery.rules.minAssessmentsForMastery} avaliações do mesmo bimestre e ${mastery.rules.masteryPercent}% de aproveitamento.`}</p>
         {masteryError ? <p className="mt-3 rounded bg-status-warning-surface p-3 text-sm text-status-warning-content">{masteryError}</p> : mastery ? <div className="mt-4 space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div><p className="text-xs text-content-secondary">Planejadas</p><p className="text-xl font-semibold">{mastery.summary.plannedSkillCount}</p></div>

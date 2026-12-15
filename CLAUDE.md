@@ -109,9 +109,6 @@ os serviços `web`, `worker`, `ocr-worker` e `postgres` são definidos em
   o `getDb()` assíncrono sem migrar os ~17 call sites primeiro.
 - `.env.local` NUNCA pode ser incluído no rsync de deploy — ver regra 5
   abaixo, já causou incidente real.
-- Existe um `EnemDashboard.tsx.bak` órfão (não rastreado pelo git) na
-  pasta do dashboard — sobra de uma edição antiga, inofensivo, pode
-  apagar quando for mexer por perto.
 
 **Ainda não construído (roadmap, precisa confirmar com o usuário antes de
 começar)**: pipeline de correção via n8n (OMR pra objetivas, OCR+IA pra

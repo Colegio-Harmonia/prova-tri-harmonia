@@ -1,7 +1,8 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
-import { dashboardStatsQueryOptions } from '@/features/analytics/queries/dashboard-stats'
+import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { dashboardStatsForYearQueryOptions, type DashboardStats as Stats } from '@/features/analytics/queries/dashboard-stats'
 import { ManagementOverview } from '@/features/analytics/components/management/ManagementOverview'
 import { ProductionComposition } from '@/features/analytics/components/management/ProductionComposition'
 import { PedagogicalQuality } from '@/features/analytics/components/management/PedagogicalQuality'
@@ -18,8 +19,28 @@ function toChartData(data: Record<string, number>, order?: string[]): { categori
 }
 
 
+const ALL_YEARS = 'todos'
+
+// Abre no ano letivo vigente (o servidor decide); dá para ver outro ano ou todos.
+function YearSelect({ stats, value, onChange }: { stats: Stats; value: string; onChange: (value: string) => void }) {
+  const selected = value || (stats.academicYear === null ? ALL_YEARS : String(stats.academicYear ?? ''))
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <label htmlFor="dashboard-academic-year" className="text-sm text-content-secondary">Ano letivo</label>
+      <select id="dashboard-academic-year" value={selected} onChange={(event) => onChange(event.target.value)}
+        className="min-h-9 rounded border border-border bg-canvas px-2 text-sm text-content-primary">
+        {(stats.academicYears ?? []).map((year) => (
+          <option key={year} value={String(year)}>{year}{year === stats.currentAcademicYear ? ' (vigente)' : ''}</option>
+        ))}
+        <option value={ALL_YEARS}>Todos os anos letivos</option>
+      </select>
+    </div>
+  )
+}
+
 export default function DashboardStats() {
-  const { data: stats, error, isPending } = useQuery(dashboardStatsQueryOptions)
+  const [year, setYear] = useState('')
+  const { data: stats, error, isPending } = useQuery({ ...dashboardStatsForYearQueryOptions(year), placeholderData: keepPreviousData })
 
   if (error) {
     return (
@@ -32,14 +53,20 @@ export default function DashboardStats() {
 
   if (stats.total === 0) {
     return (
-      <div className="rounded border border-border bg-surface p-8 text-center text-sm text-content-muted">
-        Nenhuma prova gerada ainda. Assim que você gerar a primeira, as estatísticas aparecem aqui.
+      <div className="space-y-4">
+        <YearSelect stats={stats} value={year} onChange={setYear} />
+        <div className="rounded border border-border bg-surface p-8 text-center text-sm text-content-muted">
+          {typeof stats.academicYear === 'number'
+            ? `Nenhuma prova de ${stats.academicYear} ainda. As de outros anos aparecem em "Todos os anos letivos".`
+            : 'Nenhuma prova gerada ainda. Assim que você gerar a primeira, as estatísticas aparecem aqui.'}
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-6">
+      <YearSelect stats={stats} value={year} onChange={setYear} />
       <ManagementOverview stats={stats} />
 
       <ProductionComposition stats={stats} />

@@ -19,5 +19,5 @@ export default async function ManualExamPage({ params }: { params: Promise<{ exa
   let planningGuide: ManualPlanningGuide
   try { planningGuide = await loadManualPlanningGuide(access.exam) }
   catch { console.warn('[exams/manual] planejamento indisponível', { examId }); planningGuide = { plans: [], unavailable: true } }
-  return <ManualExamBuilder examId={examId} initialExam={presentAcervoExam(payload)} planningGuide={planningGuide} />
+  return <ManualExamBuilder examId={examId} initialExam={presentAcervoExam(payload)} academicYear={access.exam.academicYear} planningGuide={planningGuide} />
 }

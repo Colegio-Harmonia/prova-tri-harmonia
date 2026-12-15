@@ -14,6 +14,7 @@ import {
   suggestionsResultSchema,
   type AdvisorRecommendations,
 } from './recommendations'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 
 export type PlanningAdvisorReport = {
   analysis: PlanningAnalysis
@@ -42,7 +43,8 @@ export type PlanningAdvisorParams = {
  */
 async function loadYearCurriculum(params: PlanningAdvisorParams): Promise<CurriculumSelection> {
   const scope = { segment: params.segment, gradeYear: params.gradeYear, subject: params.subject }
-  const sheetYear = new Date().getFullYear()
+  // A planilha representa o ano letivo vigente definido pela coordenação.
+  const sheetYear = await getCurrentAcademicYear()
   const academicYear = params.academicYear ?? sheetYear
   const parts = await getBimesterPlanSelections(scope, academicYear, params.viewer)
 

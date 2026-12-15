@@ -9,6 +9,7 @@ import sharp from 'sharp'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanProcessingAttempts, examScanReadings, examScanUploads, examSheetAssignments, generatedExams } from '@/db/schema'
+import { isExamArchived, SCAN_EXAM_ARCHIVED } from '@/lib/exams/archivedExamLock'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { planSheetPages } from '@/lib/scan-sheets/sheetLayout'
 import { createPageQrPayload, createSheetTokenDigest, readSheetQrSigningKeys, verifyPageQrPayload } from '@/lib/scan-sheets/sheetQr'
@@ -328,6 +329,10 @@ export async function processLocalScan(input: { uploadId: number; examId: number
   if (!upload || !attempt || !exam) throw new Error('Upload, tentativa ou prova não encontrados.')
   if (!['queued', 'delivered'].includes(attempt.status)) throw new Error('Tentativa não está em estado processável.')
   if (upload.status !== 'archived' || !upload.driveFileId) throw new Error('Upload não está arquivado.')
+  // Prova arquivada: o resultado dos alunos é permanente. O scan fica parado
+  // em revisão com o motivo, sem leitura e sem gravar resposta; restaurando a
+  // prova, dá para reprocessar ou descartar.
+  if (exam.archivedAt) return holdScanForArchivedExam({ examId, uploadId, attemptId, pageId })
 
   // 2. Ler bytes do arquivo do storage local
   const fileBytes = await downloadPrivateScanBytes(upload.driveFileId)
@@ -540,6 +545,9 @@ export async function processLocalScan(input: { uploadId: number; examId: number
   const correctionIdsForScoring = new Set<number>()
 
   await db.transaction(async (tx) => {
+    // Arquivada durante a leitura: guarda a leitura para revisão, mas a página
+    // fica parada com o motivo e a correção do aluno não é tocada.
+    const examArchivedNow = await isExamArchived(examId, tx)
     for (const resultPage of result.pages) {
       const page = pagesByIndex.get(resultPage.pageIndex)!
       const resolved = resolvePage({
@@ -577,8 +585,8 @@ export async function processLocalScan(input: { uploadId: number; examId: number
       const hasInvalidReading = resultPage.readings.some((r) => normalizeOmrException(r.exceptionCode) || !expectedReadings || expectedReadings.get(r.questionNumber) !== r.kind)
       const isIncomplete = Boolean(expectedReadings && [...expectedReadings.keys()].some((n) => !resultPage.readings.some((r) => r.questionNumber === n)))
       const hasReadingException = hasInvalidReading || isIncomplete
-      const finalStatus = resolved.status === 'processed' && !hasReadingException && !isDuplicateScan ? 'processed' as const : 'needs_review' as const
-      const finalException = resolved.exceptionCode ?? (isDuplicateScan ? 'DUPLICATE_SHEET_SCAN' : isIncomplete ? 'READING_INCOMPLETE' : hasInvalidReading ? 'READING_REVIEW_REQUIRED' : null)
+      const finalStatus = !examArchivedNow && resolved.status === 'processed' && !hasReadingException && !isDuplicateScan ? 'processed' as const : 'needs_review' as const
+      const finalException = (examArchivedNow ? SCAN_EXAM_ARCHIVED : null) ?? resolved.exceptionCode ?? (isDuplicateScan ? 'DUPLICATE_SHEET_SCAN' : isIncomplete ? 'READING_INCOMPLETE' : hasInvalidReading ? 'READING_REVIEW_REQUIRED' : null)
 
       // Uma tentativa anterior sem QR pode ter criado leituras para a página
       // 1 por engano. Elas são apenas sugestões pendentes e precisam sair
@@ -720,6 +728,29 @@ export async function processLocalScan(input: { uploadId: number; examId: number
   }
 
   return { processedPages, reviewPages, readingRefs, pageId: pageId ?? null }
+}
+
+async function holdScanForArchivedExam(input: { examId: number; uploadId: number; attemptId: number; pageId?: number }) {
+  const pageScope = input.pageId
+    ? and(eq(examScanPages.uploadId, input.uploadId), eq(examScanPages.id, input.pageId))
+    : eq(examScanPages.uploadId, input.uploadId)
+  const held = await db.transaction(async (tx) => {
+    const pages = await tx.update(examScanPages)
+      .set({ status: 'needs_review', exceptionCode: SCAN_EXAM_ARCHIVED, updatedAt: new Date() })
+      .where(pageScope)
+      .returning({ id: examScanPages.id })
+    await tx.update(examScanProcessingAttempts)
+      .set({ status: 'completed', updatedAt: new Date() })
+      .where(eq(examScanProcessingAttempts.id, input.attemptId))
+    await tx.insert(examScanAuditEvents).values({
+      examId: input.examId,
+      uploadId: input.uploadId,
+      action: 'local_scan_held_exam_archived',
+      metadata: { attemptId: input.attemptId, pageId: input.pageId ?? null, exceptionCode: SCAN_EXAM_ARCHIVED, pages: pages.length },
+    })
+    return pages.length
+  })
+  return { processedPages: 0, reviewPages: held, readingRefs: [] as Array<{ id: number; pageId: number; questionNumber: number }>, pageId: input.pageId ?? null, archived: true as const }
 }
 
 /** Marca uma página como revisável quando a falha ocorreu fora do leitor

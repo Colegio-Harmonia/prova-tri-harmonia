@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { examCorrections, generatedExams } from '@/db/schema'
 import type { CorrectionAnswer } from '@/types/correction'
@@ -56,17 +56,25 @@ export type ScoreCorrectionsResult = {
   scored: number
   calibratedItems?: number
   objectiveTotal?: number
+  /** Prova arquivada: notas já gravadas não mudam; só quem não tinha nota foi pontuado. */
+  frozen?: boolean
 }
 
-export async function scoreExamCorrections(examId: number): Promise<ScoreCorrectionsResult> {
+export async function scoreExamCorrections(examId: number, options: { includeArchived?: boolean } = {}): Promise<ScoreCorrectionsResult> {
   const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, examId) })
   if (!exam) throw new Error(`Prova #${examId} não encontrada.`)
 
+  // Prova arquivada: a nota gravada (inclusive a TRI) é histórico do aluno e
+  // não muda, nem se os parâmetros do INEP forem reimportados. Só ganha nota
+  // quem ainda não tinha (pontuação que chegou depois do arquivamento).
+  // Recalcular tudo só com pedido explícito (recalculate-tri-scores).
+  const frozen = Boolean(exam.archivedAt) && !options.includeArchived
   const corrections = await db.query.examCorrections.findMany({
     where: and(
       eq(examCorrections.examId, examId),
       eq(examCorrections.status, 'revisado'),
       eq(examCorrections.attendanceStatus, 'presente'),
+      frozen ? isNull(examCorrections.scoreResult) : undefined,
     ),
   })
 
@@ -122,7 +130,8 @@ export async function scoreExamCorrections(examId: number): Promise<ScoreCorrect
       scoreResult = { ...scorePercentual(answers), internalEstimate }
     }
 
-    await db.update(examCorrections).set({ scoreResult }).where(eq(examCorrections.id, correction.id))
+    await db.update(examCorrections).set({ scoreResult })
+      .where(and(eq(examCorrections.id, correction.id), frozen ? isNull(examCorrections.scoreResult) : undefined))
     scored++
   }
 
@@ -130,6 +139,7 @@ export async function scoreExamCorrections(examId: number): Promise<ScoreCorrect
     examId,
     method: exam.scoringMethod,
     scored,
+    ...(frozen ? { frozen } : {}),
     ...(exam.scoringMethod === 'tri' ? { calibratedItems: calibratedByNumber.size, objectiveTotal } : {}),
   }
 }

@@ -5,7 +5,7 @@ import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanReadings, examScanUploads, examSheetAssignments, generationJobs } from '@/db/schema'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { classifyDiscursiveOcrResult, cropDiscursiveAnswer, DiscursiveOcrError, transcribeDiscursiveAnswer } from '@/lib/scan-ingest/discursiveOcr'
 import { stageAndArchivePrivateArtifact } from '@/lib/scan-ingest/privateArtifact'
 import { downloadPrivateScanBytes } from '@/lib/scan-ingest/privateScanContent'
@@ -142,6 +142,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   const parsed = ocrSchema.safeParse(await req.json())
   if (!parsed.success) return NextResponse.json({ error: 'Questão inválida.' }, { status: 400 })
   const { access, correction } = context
+  const locked = archivedResultsLockedResponse(access.exam)
+  if (locked) return locked
   const answers = correction.answers as CorrectionAnswer[]
   const answer = answers.find((item) => item.questionNumber === parsed.data.questionNumber && item.type === 'descritiva')
   const expected = sheetPagePlan(access.exam).get(parsed.data.questionNumber)

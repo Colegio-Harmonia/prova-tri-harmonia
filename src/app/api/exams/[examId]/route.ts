@@ -37,6 +37,8 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ examId: 
       assigneeName: assignee?.name ?? null,
       assigneeEmail: assignee?.email ?? null,
       formEditUrl: sync?.formId ? activityFormEditUrl(sync.formId) : null,
+      // Publicada no Forms antes do cartão-resposta: segue o fluxo antigo.
+      usesClassroomForm: Boolean(sync),
     },
   })
 }

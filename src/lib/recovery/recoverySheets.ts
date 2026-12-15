@@ -10,6 +10,7 @@ import { sourceFingerprint } from './aeeService'
 // partir do digest gravado, então baixar o PDF de novo não invalida o cartão.
 
 import { randomBytes } from 'crypto'
+import { assertExamResultsWritable } from '@/lib/exams/archivedExamLock'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { examCorrections, examSheetAssignments, generatedExams, recoveryStudents } from '@/db/schema'
@@ -35,6 +36,8 @@ async function ensureAssignment(student: RecoverySheetStudent, payload: ExamGene
   return db.transaction(async (tx) => {
     // Dois downloads simultâneos precisam reutilizar a mesma ficha e correção.
     await tx.select({ id: generatedExams.id }).from(generatedExams).where(eq(generatedExams.id, student.examId)).for('update')
+    // Criar a correção da folha é escrita de resultado: prova arquivada é só leitura.
+    await assertExamResultsWritable(student.examId, tx)
     let correction = await tx.query.examCorrections.findFirst({ where: and(eq(examCorrections.examId, student.examId), eq(examCorrections.classroomStudentId, student.classroomStudentId)) })
     if (!correction) {
       ;[correction] = await tx.insert(examCorrections).values({

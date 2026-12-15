@@ -2,10 +2,11 @@
 // Escrever (sugerir, aprovar, rejeitar, cadastrar) é só de coordenação/direção.
 // Ler é de qualquer usuário autenticado: o mapa é institucional, não de aluno.
 
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { curriculumPlans, curriculumSkillPrerequisites, users } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
+import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 import { enrichBnccDescriptions } from './bnccDescriptions'
 import { canonicalSubject, loadPlannedSkills } from './masteryData'
 import { buildSuggestionGroups, levelOf, STRENGTH_WEIGHT, suggestPrerequisitesForGroups, type CatalogSkill, type PrerequisiteGenerator, type PrerequisiteStrength } from './prerequisiteSuggestions'
@@ -23,10 +24,14 @@ function requireManager(viewer: PrerequisiteViewer) {
 
 /**
  * Habilidades planejadas da disciplina em todas as séries, pela versão oficial
- * de cada planejamento. De cada série vale o ano letivo mais recente.
+ * de cada planejamento. De cada série vale o ano letivo mais recente até o
+ * vigente: o planejamento do próximo ano, feito com antecedência, não entra
+ * (em 16/11/2026 um planejamento de teste de 2027 tomou o catálogo de LP 5º).
  */
 export async function loadSkillCatalog(subject: string): Promise<CatalogSkill[]> {
-  const years = (await db.selectDistinct({ year: curriculumPlans.academicYear }).from(curriculumPlans)).map((row) => row.year)
+  const currentYear = await getCurrentAcademicYear()
+  const years = (await db.selectDistinct({ year: curriculumPlans.academicYear }).from(curriculumPlans)
+    .where(lte(curriculumPlans.academicYear, currentYear))).map((row) => row.year)
   const key = canonicalSubject(subject)
   const planned = await loadPlannedSkills(years, (plan) => (canonicalSubject(plan.subject) === key ? plan : null))
   const latestYear = new Map<string, number>()

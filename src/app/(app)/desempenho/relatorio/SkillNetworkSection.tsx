@@ -292,7 +292,7 @@ export default function SkillNetworkSection({ query, studentName, classroomCours
           </div>
         </div>
       </div>
-      <p className="mt-3 text-xs text-content-muted">{view.nodes.length} habilidades · {view.nodes.filter((node) => node.itemCount > 0).length} avaliadas · {prerequisites} pré-requisitos aprovados · {recurrences} retomadas · {learned} ligações aprendidas de {data.summary.peerStudentCount} alunos do recorte · contorno tracejado = ainda não avaliada · linha cheia = pré-requisito · pontilhada = retomada · tracejada = ligação aprendida</p>
+      <p className="mt-3 text-xs text-content-muted">{view.nodes.length} habilidades · {view.nodes.filter((node) => node.itemCount > 0).length} avaliadas em provas e atividades impressas · {prerequisites} pré-requisitos aprovados · {recurrences} retomadas · {learned} ligações aprendidas de {data.summary.peerStudentCount} alunos do recorte · contorno tracejado = ainda não avaliada · linha cheia = pré-requisito · pontilhada = retomada · tracejada = ligação aprendida</p>
     </section>
 
     {/* O relatório é estreito (max-w-3xl): gráfico na largura toda e o detalhe logo abaixo. */}
@@ -310,7 +310,7 @@ export default function SkillNetworkSection({ query, studentName, classroomCours
           </div>
           <p className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs font-medium text-content-primary"><span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: `rgb(var(${STATES[STATE_INDEX[selectedNode.state]].token}))` }} />{stateLabel(selectedNode.state)}</p>
           {selectedNode.itemCount > 0
-            ? <dl className="grid grid-cols-2 gap-2 text-sm"><dt className="text-content-secondary">Aproveitamento</dt><dd className="text-content-primary">{selectedNode.masteryPercent ?? '—'}%{selectedNode.level === 'evidencia_insuficiente' ? ' (preliminar)' : ''}</dd><dt className="text-content-secondary">Itens / avaliações</dt><dd className="text-content-primary">{selectedNode.itemCount} / {selectedNode.assessmentCount}</dd></dl>
+            ? <dl className="grid grid-cols-2 gap-2 text-sm"><dt className="text-content-secondary">Aproveitamento</dt><dd className="text-content-primary">{selectedNode.masteryPercent ?? '—'}%{selectedNode.level === 'evidencia_insuficiente' ? ' (preliminar)' : ''}</dd><dt className="text-content-secondary">Itens / avaliações</dt><dd className="text-content-primary">{selectedNode.itemCount} / {selectedNode.assessmentCount}</dd><dt className="text-content-secondary">Origem dos itens</dt><dd className="text-content-primary">{selectedNode.itemCount - selectedNode.activityItemCount} de prova · {selectedNode.activityItemCount} de atividade</dd></dl>
             : <div className="text-sm"><p className="text-content-secondary">Ainda não avaliada. Risco herdado: <span className="font-semibold text-content-primary">{pct(selectedNode.risk)}</span></p>
               {selectedNode.riskSources.length > 0 ? <div className="mt-2 flex flex-wrap gap-1.5">{selectedNode.riskSources.map((source) => chip(source.id, EDGE_LABEL[source.kind]))}</div> : <p className="mt-1 text-xs text-content-muted">Nenhuma ligação traz dificuldade até aqui.</p>}</div>}
           {incoming.length > 0 && <div><p className="text-xs font-medium uppercase tracking-wide text-content-muted">Vem de</p><div className="mt-2 flex flex-wrap gap-1.5">{incoming.map((edge) => chip(other(edge), edge.kind === 'correlacao' ? `r=${edge.weight}` : EDGE_LABEL[edge.kind]))}</div></div>}

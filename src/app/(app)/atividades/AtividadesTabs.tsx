@@ -12,7 +12,7 @@ const TABS = [
 
 type ActivityTab = (typeof TABS)[number]['key']
 
-export default function AtividadesTabs({ currentUserId, isSuperuser }: { currentUserId: number | null; isSuperuser: boolean }) {
+export default function AtividadesTabs({ currentUserId, isSuperuser, currentYear }: { currentUserId: number | null; isSuperuser: boolean; currentYear: number }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const mode = searchParams.get('modo')
@@ -56,7 +56,7 @@ export default function AtividadesTabs({ currentUserId, isSuperuser }: { current
       </div>
 
       {activeTab === 'criar' ? (
-        <AtividadeForm />
+        <AtividadeForm currentYear={currentYear} />
       ) : (
         <StatusTabs
           currentUserId={currentUserId}

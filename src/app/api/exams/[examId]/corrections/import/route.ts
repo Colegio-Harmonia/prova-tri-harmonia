@@ -5,7 +5,7 @@ import { examCorrections } from '@/db/schema'
 import { auth } from '@/auth/auth'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
-import { loadExamAndAuthorize, CORRECTABLE_STATUSES } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, CORRECTABLE_STATUSES, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { listStudentsInCourse, isInsufficientScopeError } from '@/lib/classroom/classroomClient'
 
 // Importa o roster inteiro da turma vinculada à prova de uma vez, em vez
@@ -22,6 +22,8 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ examId:
   const result = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in result) return result.error
   const { currentUser, exam } = result
+  const locked = archivedResultsLockedResponse(exam)
+  if (locked) return locked
 
   if (!CORRECTABLE_STATUSES.includes(exam.status)) {
     return NextResponse.json({ error: 'Só é possível corrigir uma prova depois que ela foi aplicada.' }, { status: 409 })

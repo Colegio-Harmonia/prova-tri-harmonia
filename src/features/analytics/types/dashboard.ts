@@ -9,6 +9,12 @@ export type DashboardStats = {
   bnccMappedPct: number
   questionsNeedingImage: number
   imagesApproved: number
+  /** Ano das contagens; `null` = todos os anos. */
+  academicYear?: number | null
+  /** Ano letivo vigente definido pela coordenação. */
+  currentAcademicYear?: number
+  /** Anos com provas, para o seletor. */
+  academicYears?: number[]
 }
 
 export type DistributionEntry = {

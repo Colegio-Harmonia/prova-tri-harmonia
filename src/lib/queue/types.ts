@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ASSESSMENT_KINDS, type GenerationJobStatus } from '@/db/schema'
+import { ACTIVITY_MAX_QUESTIONS, ACTIVITY_QUESTION_LIMIT_MESSAGE } from '@/lib/exams/activityPrintLimits'
 
 const curriculumPlanItemSchema = z.object({
   // rowIndex vem da planilha e pode começar em 0.
@@ -158,6 +159,11 @@ export const gerarAtividadeJobPayloadSchema = z.object({
 }).refine((payload) => isActivityGradeCompatible(payload.segment, payload.gradeYear), {
   message: 'A série precisa pertencer ao segmento selecionado.',
   path: ['gradeYear'],
+}).refine((payload) => Boolean(payload.recoveryStudentId) || payload.questionCount <= ACTIVITY_MAX_QUESTIONS, {
+  // Atividade impressa: as objetivas precisam caber no cartão-resposta.
+  // Lotes antigos de recuperação seguem a regra própria do lote.
+  message: ACTIVITY_QUESTION_LIMIT_MESSAGE,
+  path: ['questionCount'],
 }).superRefine((payload, ctx) => {
   if (!payload.bnccPlan) return
   const codes = payload.bnccPlan.map((item) => item.code.trim().toUpperCase())

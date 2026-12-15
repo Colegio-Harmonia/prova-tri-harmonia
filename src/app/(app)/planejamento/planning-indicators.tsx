@@ -28,8 +28,8 @@ function GroupTable({ title, rows }: { title: string; rows: Row[] }) {
   </div>
 }
 
-export default function PlanningIndicators() {
-  const currentYear = new Date().getFullYear()
+/** `currentYear`: ano letivo vigente definido pela coordenação. */
+export default function PlanningIndicators({ currentYear }: { currentYear: number }) {
   const [academicYear, setAcademicYear] = useState(currentYear)
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)

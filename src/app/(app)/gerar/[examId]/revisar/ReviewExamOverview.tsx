@@ -17,20 +17,20 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  rascunho: 'bg-neutral-100 text-neutral-600',
-  atribuido: 'bg-blue-50 text-blue-700',
-  em_andamento: 'bg-amber-50 text-amber-700',
-  em_revisao: 'bg-amber-50 text-amber-700',
-  revisao_concluida: 'bg-teal-50 text-teal-700',
+  rascunho: 'bg-surface-subtle text-content-secondary',
+  atribuido: 'bg-status-info-surface text-status-info-content',
+  em_andamento: 'bg-status-warning-surface text-status-warning-content',
+  em_revisao: 'bg-status-warning-surface text-status-warning-content',
+  revisao_concluida: 'bg-status-success-surface text-status-success-content',
   aprovado: 'bg-harmonia-green/10 text-harmonia-green',
-  impresso: 'bg-neutral-700 text-white',
+  impresso: 'bg-content-muted text-content-inverse',
   aplicado: 'bg-violet-50 text-violet-700',
   parcialmente_corrigida: 'bg-violet-50 text-violet-700',
-  corrigido: 'bg-neutral-900 text-white',
+  corrigido: 'bg-content-primary text-content-inverse',
 }
 
 function StatusBadge({ status }: { status: string }) {
-  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_COLORS[status] ?? 'bg-neutral-100'}`}>{STATUS_LABELS[status] ?? status}</span>
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_COLORS[status] ?? 'bg-surface-subtle text-content-secondary'}`}>{STATUS_LABELS[status] ?? status}</span>
 }
 
 

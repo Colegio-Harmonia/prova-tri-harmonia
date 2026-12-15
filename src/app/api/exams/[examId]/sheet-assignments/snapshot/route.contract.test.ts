@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   findAssignments: vi.fn(),
   insert: vi.fn(),
   values: vi.fn(),
+  usesClassroomForm: vi.fn(),
 }))
 
 vi.mock('@/auth/auth', () => ({ auth: mocks.auth }))
@@ -22,11 +23,13 @@ vi.mock('@/lib/classroom/classroomClient', () => ({
 vi.mock('@/db/client', () => ({
   db: { transaction: mocks.transaction },
 }))
+vi.mock('@/lib/exams/activityClassroomForm', () => ({ activityUsesClassroomForm: mocks.usesClassroomForm }))
 
 import { POST } from './route'
 
 const exam = {
   id: 31,
+  examKind: 'prova',
   status: 'aprovado',
   classroomCourseId: 'course-7',
   generationPayload: {
@@ -55,6 +58,7 @@ describe('contrato do congelamento de roster para cartão-resposta', () => {
     mocks.listStudentsInCourse.mockResolvedValue([
       { classroomStudentId: 'student-1', name: 'Ana', email: 'ana@colegioharmonia.com.br' },
     ])
+    mocks.usesClassroomForm.mockResolvedValue(false)
     mocks.insert.mockReturnValue({ values: mocks.values.mockResolvedValue(undefined) })
     mocks.transaction.mockImplementation(async (callback) => callback({
       query: {
@@ -118,5 +122,32 @@ describe('contrato do congelamento de roster para cartão-resposta', () => {
     expect(assignmentInsert.publicId).toMatch(/^[A-Za-z0-9_-]{24}$/)
     expect(assignmentInsert.publicId).not.toContain('Ana')
     expect(assignmentInsert.publicId).not.toContain('student-1')
+  })
+
+  it('atividade impressa congela o roster e cria as correções como a prova', async () => {
+    mocks.loadExamAndAuthorize.mockResolvedValue({ currentUser: { id: 9 }, exam: { ...exam, examKind: 'atividade', status: 'impresso' } })
+    mocks.findCorrections.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 82, classroomStudentId: 'student-1' }])
+    mocks.findAssignments.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 92, classroomStudentId: 'student-1', studentNameSnapshot: 'Ana', status: 'pronta' }])
+
+    const response = await POST(request(), params())
+
+    expect(response!.status).toBe(200)
+    await expect(response!.json()).resolves.toMatchObject({ created: 1 })
+    expect(mocks.insert).toHaveBeenCalledTimes(2)
+  })
+
+  it('recusa cartão-resposta para atividade publicada no Forms e para Reforço ENEM', async () => {
+    mocks.usesClassroomForm.mockResolvedValue(true)
+    mocks.loadExamAndAuthorize.mockResolvedValue({ currentUser: { id: 9 }, exam: { ...exam, examKind: 'atividade' } })
+    const forms = await POST(request(), params())
+    expect(forms!.status).toBe(422)
+    await expect(forms!.json()).resolves.toMatchObject({ error: 'sheets_not_supported', message: expect.stringContaining('Forms') })
+
+    mocks.usesClassroomForm.mockResolvedValue(false)
+    mocks.loadExamAndAuthorize.mockResolvedValue({ currentUser: { id: 9 }, exam: { ...exam, examKind: 'reforco_enem' } })
+    const reinforcement = await POST(request(), params())
+    expect(reinforcement!.status).toBe(422)
+    expect(mocks.listStudentsInCourse).not.toHaveBeenCalled()
+    expect(mocks.insert).not.toHaveBeenCalled()
   })
 })

@@ -5,7 +5,7 @@ import type { StudentMasteryRow } from './studentMastery'
 const base = { academicYear: 2026, segment: 'anos_finais', gradeYear: 7, subject: 'Matemática', targetMasteryPercent: 100, planned: true, description: null, limitedBySample: false }
 
 function row(code: string, bimester: number, masteryPercent: number | null, level: StudentMasteryRow['level'], itemCount = masteryPercent === null ? 0 : 5): StudentMasteryRow {
-  return { ...base, code, bimester, masteryPercent, level, itemCount, assessmentCount: itemCount ? 2 : 0, earnedPoints: 0, possiblePoints: 0 }
+  return { ...base, code, bimester, masteryPercent, level, itemCount, activityItemCount: 0, assessmentCount: itemCount ? 2 : 0, earnedPoints: 0, possiblePoints: 0 }
 }
 
 function peer(studentKey: string, code: string, bimester: number, earned: number, questionNumber = 1): PeerEvidence {

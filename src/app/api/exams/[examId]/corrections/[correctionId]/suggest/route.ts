@@ -6,7 +6,7 @@ import { auth } from '@/auth/auth'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import type { CorrectionAnswer } from '@/types/correction'
 import { suggestGrade } from '@/lib/gemini/gradeSuggestion'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { findDiscursiveWithoutReferenceAnswer, referenceAnswerMissingMessage } from '@/lib/exams/referenceAnswer'
 import { aiFailureResponse } from '@/lib/ai/routeFailure'
 import { questionMaxGrade } from '@/lib/corrections/gradeNormalization'
@@ -47,6 +47,8 @@ export async function POST(
   const access = await loadExamAndAuthorize(examId, session.user.email)
   if ('error' in access) return access.error
   const { exam } = access
+  const locked = archivedResultsLockedResponse(exam)
+  if (locked) return locked
 
   const correction = await db.query.examCorrections.findFirst({ where: eq(examCorrections.id, correctionId) })
   if (!correction || correction.examId !== examId) return NextResponse.json({ error: 'Correção não encontrada' }, { status: 404 })

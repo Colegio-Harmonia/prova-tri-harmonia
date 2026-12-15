@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { examCorrections, examScanAuditEvents, examScanPages, examScanProcessingAttempts, examScanReadings, examScanUploads, examSheetAssignments, generationJobs, pedagogicalClassificationAudit, pedagogicalClassifications } from '@/db/schema'
-import { loadExamAndAuthorize } from '@/lib/corrections/authorize'
+import { archivedResultsLockedResponse, loadExamAndAuthorize } from '@/lib/corrections/authorize'
 import { buildEmptyAnswers } from '@/lib/corrections/buildEmptyAnswers'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 
@@ -22,6 +22,12 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ examI
   const pages = await db.query.examScanPages.findMany({ where: eq(examScanPages.uploadId, uploadId), columns: { id: true, sheetAssignmentId: true } })
   const assignmentIds = pages.map((page) => page.sheetAssignmentId).filter((id): id is number => id !== null)
   const pageIds = pages.map((page) => page.id)
+  // Descartar um scan que já preencheu a correção de um aluno zera o resultado
+  // dele; em prova arquivada isso é proibido. Scan solto (sem aluno) pode sair.
+  if (assignmentIds.length) {
+    const locked = archivedResultsLockedResponse(access.exam)
+    if (locked) return locked
+  }
   await db.transaction(async (tx) => {
     if (pageIds.length) await tx.delete(examScanReadings).where(inArray(examScanReadings.pageId, pageIds))
     // Jobs pendentes não devem sobreviver a um cancelamento. Um worker que

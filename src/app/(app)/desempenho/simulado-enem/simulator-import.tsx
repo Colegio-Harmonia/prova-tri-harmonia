@@ -55,7 +55,7 @@ function downloadTemplate() {
   URL.revokeObjectURL(url)
 }
 
-export default function EnemSimulatorImport() {
+export default function EnemSimulatorImport({ academicYear }: { academicYear: number }) {
   const [results, setResults] = useState<StudentResult[]>([])
   const [error, setError] = useState<string | null>(null)
   const [scoreScale, setScoreScale] = useState<ScoreScale>('pontos_1000')
@@ -130,7 +130,7 @@ export default function EnemSimulatorImport() {
         <section className="rounded border border-border bg-surface p-4"><DataTable columns={resultColumns} data={results} searchableColumnId="name" searchPlaceholder="Filtrar alunos..." /></section>
       </>}
 
-      <EnemSaeImport />
+      <EnemSaeImport academicYear={academicYear} />
     </div>
   )
 }

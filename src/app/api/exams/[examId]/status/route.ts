@@ -8,13 +8,15 @@ import { generateExamDocs } from '@/lib/docs/generateExamDocs'
 import { sendChatAssignmentNotification, sendChatReviewReadyNotification } from '@/lib/notifications/googleChat'
 import type { ExamGenerationResult } from '@/lib/gemini/examSchema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
-import { isSelfManagedActivity } from '@/lib/exams/activityWorkflow'
+import { isSelfManagedActivity, usesPrintedAnswerSheets } from '@/lib/exams/activityWorkflow'
+import { activityUsesClassroomForm } from '@/lib/exams/activityClassroomForm'
 import { SheetAssignmentsSnapshotError, snapshotSheetAssignments } from '@/lib/scan-sheets/sheetAssignments'
 import { enqueuePontuarProvaJob } from '@/lib/queue/enqueue'
+import { archivedResultsLockedResponse } from '@/lib/corrections/authorize'
 import { enqueueExpectedSolo } from '@/lib/pedagogical/enqueueSoloAutomation'
 
 const bodySchema = z.object({
-  action: z.enum(['atribuir', 'confirmar_prova_parcial', 'iniciar_revisao', 'aprovar_prova', 'concluir_revisao', 'aprovar', 'marcar_impresso', 'marcar_aplicado', 'marcar_corrigido', 'finalizar_atividade', 'finalizar_atividade_parcial', 'marcar_atividade_aplicada']),
+  action: z.enum(['atribuir', 'confirmar_prova_parcial', 'iniciar_revisao', 'aprovar_prova', 'concluir_revisao', 'aprovar', 'marcar_impresso', 'marcar_aplicado', 'marcar_corrigido', 'finalizar_atividade', 'finalizar_atividade_parcial', 'marcar_atividade_impressa', 'marcar_atividade_aplicada']),
   assignedTo: z.number().int().optional(),
 })
 
@@ -27,7 +29,7 @@ type Action = z.infer<typeof bodySchema>['action']
 // `assigneeAllowed`: true means the person the prova is assigned to can also
 // do it, not just coordenação (confirmed 2026-07-14 — iniciar/aplicar/
 // corrigir are the assigned reviewer's own workflow steps).
-const TRANSITIONS: Record<Action, { from: ExamStatus; to: ExamStatus; assigneeAllowed: boolean; ownerAllowed?: boolean }> = {
+const TRANSITIONS: Record<Action, { from: ExamStatus | readonly ExamStatus[]; to: ExamStatus; assigneeAllowed: boolean; ownerAllowed?: boolean }> = {
   atribuir: { from: 'rascunho', to: 'atribuido', assigneeAllowed: false },
   confirmar_prova_parcial: { from: 'rascunho', to: 'atribuido', assigneeAllowed: false },
   iniciar_revisao: { from: 'atribuido', to: 'em_revisao', assigneeAllowed: true },
@@ -42,10 +44,15 @@ const TRANSITIONS: Record<Action, { from: ExamStatus; to: ExamStatus; assigneeAl
   marcar_corrigido: { from: 'aplicado', to: 'corrigido', assigneeAllowed: true, ownerAllowed: true },
   finalizar_atividade: { from: 'rascunho', to: 'aprovado', assigneeAllowed: false, ownerAllowed: true },
   finalizar_atividade_parcial: { from: 'rascunho', to: 'aprovado', assigneeAllowed: false, ownerAllowed: true },
-  marcar_atividade_aplicada: { from: 'aprovado', to: 'aplicado', assigneeAllowed: false, ownerAllowed: true },
+  // Atividade FI/FII é impressa com o cartão-resposta, como a prova. O
+  // criador imprime e registra a aplicação; não há fila de coordenação.
+  marcar_atividade_impressa: { from: 'aprovado', to: 'impresso', assigneeAllowed: false, ownerAllowed: true },
+  // 'aprovado' segue valendo para Reforço ENEM e atividades no Forms.
+  marcar_atividade_aplicada: { from: ['aprovado', 'impresso'], to: 'aplicado', assigneeAllowed: false, ownerAllowed: true },
 }
 
-const ACTIVITY_ONLY_ACTIONS = new Set<Action>(['finalizar_atividade', 'finalizar_atividade_parcial', 'marcar_atividade_aplicada'])
+const ACTIVITY_ONLY_ACTIONS = new Set<Action>(['finalizar_atividade', 'finalizar_atividade_parcial', 'marcar_atividade_impressa', 'marcar_atividade_aplicada'])
+const PRINT_ACTIONS = new Set<Action>(['marcar_impresso', 'marcar_atividade_impressa'])
 const FORMAL_REVIEW_ACTIONS = new Set<Action>(['atribuir', 'confirmar_prova_parcial', 'iniciar_revisao', 'aprovar_prova', 'concluir_revisao', 'aprovar', 'marcar_impresso', 'marcar_aplicado'])
 
 export async function POST(req: NextRequest, props: { params: Promise<{ examId: string }> }) {
@@ -65,6 +72,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
 
   const exam = await db.query.generatedExams.findFirst({ where: eq(generatedExams.id, examId) })
   if (!exam) return NextResponse.json({ error: 'Prova não encontrada' }, { status: 404 })
+  // Prova arquivada é só leitura: restaurar antes de mudar o status.
+  const locked = archivedResultsLockedResponse(exam)
+  if (locked) return locked
 
   const transition = TRANSITIONS[action]
   const isCoordenacao = isStaffSuperuser(currentUser.role)
@@ -91,8 +101,21 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
     return NextResponse.json({ error: 'Você não tem permissão para essa ação nesta prova.' }, { status: 403 })
   }
 
-  if (exam.status !== transition.from) {
-    return NextResponse.json({ error: `Transição inválida: prova está em "${exam.status}", esperado "${transition.from}".` }, { status: 409 })
+  const allowedFrom: readonly ExamStatus[] = typeof transition.from === 'string' ? [transition.from] : transition.from
+  if (!allowedFrom.includes(exam.status)) {
+    return NextResponse.json({ error: `Transição inválida: prova está em "${exam.status}", esperado "${allowedFrom.join('" ou "')}".` }, { status: 409 })
+  }
+
+  if (action === 'marcar_atividade_impressa' || action === 'marcar_atividade_aplicada') {
+    const printed = usesPrintedAnswerSheets(exam, await activityUsesClassroomForm(exam))
+    if (action === 'marcar_atividade_impressa' && !printed) {
+      return NextResponse.json({ error: exam.examKind === 'atividade'
+        ? 'Esta atividade foi publicada no Forms do Classroom: registre a aplicação direto, sem cartão-resposta.'
+        : 'O Reforço ENEM não usa cartão-resposta: registre a aplicação direto.' }, { status: 422 })
+    }
+    if (action === 'marcar_atividade_aplicada' && printed && exam.status !== 'impresso') {
+      return NextResponse.json({ error: 'Imprima a atividade com os cartões-resposta antes de marcar como aplicada.' }, { status: 409 })
+    }
   }
 
   let storedPayload = exam.generationPayload as ExamGenerationResult
@@ -101,7 +124,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
     'atribuir', 'confirmar_prova_parcial', 'iniciar_revisao', 'aprovar_prova',
     'concluir_revisao', 'aprovar', 'marcar_impresso', 'marcar_aplicado',
     'marcar_corrigido', 'finalizar_atividade', 'finalizar_atividade_parcial',
-    'marcar_atividade_aplicada',
+    'marcar_atividade_impressa', 'marcar_atividade_aplicada',
   ].includes(action)) {
     return NextResponse.json({ error: 'Não é possível avançar uma avaliação sem questões. Adicione pelo menos uma questão aprovada antes de continuar.' }, { status: 409 })
   }
@@ -206,6 +229,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
 
   const timestampField: Partial<Record<Action, string>> = {
     marcar_impresso: 'printedAt',
+    marcar_atividade_impressa: 'printedAt',
     marcar_aplicado: 'appliedAt',
     marcar_atividade_aplicada: 'appliedAt',
     marcar_corrigido: 'correctedAt',
@@ -218,7 +242,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ examId: 
   // A transição só ocorre depois do preparo, evitando marcar uma prova como
   // impressa quando o lote de cartões não pôde ser montado.
   let readySheetAssignmentIds: number[] = []
-  if (action === 'marcar_impresso' && exam.examKind === 'prova' && exam.classroomCourseId) {
+  if (PRINT_ACTIONS.has(action) && (exam.examKind === 'prova' || exam.examKind === 'atividade') && exam.classroomCourseId) {
     try {
       const snapshot = await snapshotSheetAssignments({
         examId,

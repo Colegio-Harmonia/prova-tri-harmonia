@@ -120,7 +120,7 @@ function questionsFromPointer(element: HTMLElement, clientX: number, total: numb
 
 type CurrentUser = { id: number; name: string; email: string; role: string }
 
-export default function CurriculumPreview({ coordinator, teachers, currentUser }: { coordinator: boolean; teachers: TeacherOption[]; currentUser: CurrentUser | null }) {
+export default function CurriculumPreview({ coordinator, teachers, currentUser, currentYear }: { coordinator: boolean; teachers: TeacherOption[]; currentUser: CurrentUser | null; currentYear: number }) {
   const router = useRouter()
   const [choosingMode, setChoosingMode] = useState(false)
   const [manualSubject, setManualSubject] = useState('')
@@ -144,7 +144,7 @@ export default function CurriculumPreview({ coordinator, teachers, currentUser }
   // 100% fica à esquerda (alternativas) e 0% à direita (dissertativas),
   // acompanhando a metáfora visual escolhida para este controle.
   const [objectivePercentage, setObjectivePercentage] = useState(70)
-  const [academicYear, setAcademicYear] = useState(new Date().getFullYear())
+  const [academicYear, setAcademicYear] = useState(currentYear)
   const [enqueueing, setEnqueueing] = useState(false)
   const [enqueueError, setEnqueueError] = useState<string | null>(null)
   const [enqueued, setEnqueued] = useState<EnqueuedInfo | null>(null)
@@ -849,7 +849,7 @@ export default function CurriculumPreview({ coordinator, teachers, currentUser }
         </div>
       )}
 
-      {step === 2 && <QuestionCompositionControls source={questionSource} onSourceChange={setQuestionSource} count={totalCount} onCountChange={changeTotalCount} bankCount={bankSelected.size} bankEnabled={Boolean(enemArea)} bankLoading={bankLoading} onBankCountChange={handleBankCountChange} onBankDraftChange={setBankCountPending} academicYear={academicYear} onYearChange={setAcademicYear} />}
+      {step === 2 && <QuestionCompositionControls source={questionSource} onSourceChange={setQuestionSource} count={totalCount} onCountChange={changeTotalCount} bankCount={bankSelected.size} bankEnabled={Boolean(enemArea)} bankLoading={bankLoading} onBankCountChange={handleBankCountChange} onBankDraftChange={setBankCountPending} academicYear={academicYear} currentYear={currentYear} onYearChange={setAcademicYear} />}
 
       {step === 2 && singleSubject && previews[0]?.data && (
         <fieldset className="rounded border border-border bg-surface p-4">

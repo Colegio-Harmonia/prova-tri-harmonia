@@ -15,15 +15,19 @@ async function resolveArchiveAccess(params: Promise<{ examId: string }>) {
 
   const access = await authorizeExamAccess(examId, session.user.email)
   if ('error' in access) return { error: access.error } as const
-  return { examId, currentUser: access.currentUser } as const
+  return { examId, currentUser: access.currentUser, exam: access.exam } as const
 }
 
-/** Arquiva a prova para todos os usuários que têm acesso a ela. */
+// Quando uma prova de recuperação é substituída, a anterior é arquivada pela
+// própria recuperação. Restaurá-la deixaria duas versões ativas para o aluno.
+const RECOVERY_RESTORE_BLOCKED_MESSAGE = 'Prova de recuperação arquivada fica só para consulta. Para trocar a prova de um aluno, use a tela da recuperação.'
+
+/** Arquiva a prova para todos os usuários que têm acesso a ela. Os resultados dos alunos continuam nos relatórios. */
 export async function POST(_req: NextRequest, props: { params: Promise<{ examId: string }> }) {
   const access = await resolveArchiveAccess(props.params)
   if ('error' in access) return access.error
 
-  await db.update(generatedExams).set({ archivedAt: new Date() }).where(eq(generatedExams.id, access.examId))
+  await db.update(generatedExams).set({ archivedAt: new Date(), archivedBy: access.currentUser.id, archiveReason: 'manual' }).where(eq(generatedExams.id, access.examId))
 
   return NextResponse.json({ ok: true, archived: true })
 }
@@ -32,8 +36,9 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ examId:
 export async function DELETE(_req: NextRequest, props: { params: Promise<{ examId: string }> }) {
   const access = await resolveArchiveAccess(props.params)
   if ('error' in access) return access.error
+  if (access.exam.examKind === 'recuperacao') return NextResponse.json({ error: RECOVERY_RESTORE_BLOCKED_MESSAGE }, { status: 409 })
 
-  await db.update(generatedExams).set({ archivedAt: null }).where(eq(generatedExams.id, access.examId))
+  await db.update(generatedExams).set({ archivedAt: null, archivedBy: null, archiveReason: null }).where(eq(generatedExams.id, access.examId))
 
   return NextResponse.json({ ok: true, archived: false })
 }

@@ -18,6 +18,7 @@ type Issue = { key: string; code: string; studentName: string | null; correction
 function copy(code: string) {
   if (code === 'DUPLICATE_SHEET_SCAN') return { title: 'Leitura duplicada', description: 'Esta entrega já possui uma leitura oficial.' }
   if (code === 'SCAN_BELONGS_TO_ANOTHER_EXAM') return { title: 'Folha de outra prova', description: 'O QR pertence a outra prova.' }
+  if (code === 'SCAN_EXAM_ARCHIVED') return { title: 'Prova arquivada', description: 'Este scan chegou com a prova arquivada e não alterou o resultado dos alunos. Restaure a prova para processá-lo.' }
   if (['QR_MISSING', 'QR_INVALID'].includes(code)) return { title: 'QR não identificado', description: 'Não foi possível ler o código de identificação desta folha.' }
   if (code === 'QR_CHECKSUM_FAILED') return { title: 'QR localizado, mas não validado', description: 'O QR foi encontrado, mas o primeiro decoder não conseguiu confirmar o conteúdo. A imagem pode ser reprocessada.' }
   if (code === 'QR_NOT_FOUND') return { title: 'QR não localizado', description: 'O leitor não encontrou o QR nesta tentativa. A imagem continua disponível para conferência.' }

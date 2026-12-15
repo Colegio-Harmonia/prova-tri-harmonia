@@ -4,7 +4,7 @@ import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { users } from '@/db/schema'
 import { enrichBnccDescriptions } from '@/lib/curriculum/bnccDescriptions'
-import { evidenceConditions, loadEvidence, loadPlannedSkills, scopeKey } from '@/lib/curriculum/masteryData'
+import { evidenceConditions, LEARNING_EVIDENCE_KINDS, loadEvidence, loadPlannedSkills, scopeKey } from '@/lib/curriculum/masteryData'
 import { calculateStudentMastery, consolidateMastery, MASTERY_LEVELS, MASTERY_RULES, type MasteryLevel } from '@/lib/curriculum/studentMastery'
 
 export async function GET(req: NextRequest) {
@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams
   if (!params.get('student')?.trim() && !params.get('studentId')?.trim()) return NextResponse.json({ error: 'Informe o aluno.' }, { status: 400 })
 
-  const { evidence, scopes } = await loadEvidence(evidenceConditions(currentUser, params))
+  // Domínio por habilidade: provas e atividades impressas, com o mesmo peso.
+  const { evidence, scopes } = await loadEvidence(evidenceConditions(currentUser, params, LEARNING_EVIDENCE_KINDS), { bimester: Number(params.get('bimester')) || null })
   const years = [...new Set([...scopes.values()].map((scope) => scope.academicYear))]
   // Só os recortes em que o aluno foi avaliado: habilidade planejada de outro bimestre não entra aqui.
   const plannedSkills = await loadPlannedSkills(years, (plan) => scopes.get(scopeKey(plan)) ?? null)
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
       observedSkillCount: rows.filter((row) => row.itemCount > 0).length,
       outsidePlanCount: rows.filter((row) => !row.planned).length,
       limitedBySampleCount: rows.filter((row) => row.limitedBySample).length,
+      activityItemCount: new Set(evidence.filter((item) => item.source === 'atividade').map((item) => `${item.examId}:${item.questionNumber}`)).size,
       levelCounts,
     },
     rules: MASTERY_RULES,
