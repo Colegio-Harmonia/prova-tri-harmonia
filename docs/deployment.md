@@ -802,3 +802,30 @@ payload. Rollback: prova-tri:before-bloom-label. Worker não foi recriado.
   painel inicial, Desempenho e a aba Histórico do relatório do aluno.
 - Achado na conferência: `/arquivadas` abria sem login (só a casca, sem
   dados). Corrigido no PR seguinte (encerramento do ano pela Direção).
+
+## Encerrar o ano letivo (Direção) em produção — 15/12/2026
+
+- PR #85 mesclado no `main` (merge `a982ad3`, mesma árvore de `03c0377`) e
+  publicado por volta das 14h05. Sem migration.
+- Imagem construída como no PR #84, de `git archive 03c0377` numa pasta
+  separada (`/home/eduardo/build-03c0377`), com
+  `docker build --secret id=env_local,...`: `prova-tri:encerrar-ano-03c0377`.
+- Antes: backup `pg_dump` em
+  `/home/eduardo/backups/prova_tri-antes-encerrar-ano-20261215-140426.dump`
+  (124 MB, índice legível), cópia do compose e lista das imagens (carimbo
+  `20261215-135241`).
+- **Trocado só o `web`** (uma linha `image:` no compose). `worker`,
+  `scan-worker` e `ocr-worker` continuam em `prova-tri:arquivamento-023186c`:
+  o PR #85 não mexe em código deles. Os demais seguem como no PR #84.
+- Rollback: `/home/eduardo/backups/ROLLBACK-encerrar-ano-20261215.txt`. Se o
+  ano já tiver sido encerrado pelo botão, desfazer primeiro com "Reabrir 2026"
+  (a imagem antiga não tem o botão).
+- Conferido depois: `web` saudável com 310 MiB, sem erros no log; `/login` 200
+  (local e pelo domínio); `/arquivadas` e `/dashboard` redirecionam para o
+  login; API do encerramento 401 sem login (GET e POST). Banco igual antes e
+  depois: 6.346 correções, 857 provas ativas, 531 arquivadas, ano vigente sem
+  valor, 73 linhas de auditoria. Na sessão do usuário (só leitura, nada
+  apertado), o cartão mostrou a prévia: 434 itens de 2026 para Arquivadas
+  (332 provas, 72 atividades, 30 reforços ENEM), 39 com correção em andamento
+  (613 correções pendentes), 422 provas de recuperação de 185 lotes ficam
+  ativas, 2 planejamentos de 2027, 4.849 resultados ligados.
