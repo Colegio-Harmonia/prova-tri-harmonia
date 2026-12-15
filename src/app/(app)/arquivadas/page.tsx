@@ -4,8 +4,7 @@ import { db } from '@/db/client'
 import { users } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
-import ArchivedCollections from './ArchivedCollections'
-import AcademicYearArchivePanel from './AcademicYearArchivePanel'
+import ArchivedPageContent from './ArchivedPageContent'
 
 export default async function ArquivadasPage() {
   const session = await auth()
@@ -18,7 +17,6 @@ export default async function ArquivadasPage() {
   return <div>
     <h1 className="text-lg font-semibold">Arquivadas</h1>
     <p className="mt-1 text-sm text-neutral-500">Arquivo compartilhado: provas, atividades, reforços e recuperações arquivadas ficam ocultas tanto para o professor quanto para a secretaria. Os resultados dos alunos não são arquivados: continuam nos relatórios e no histórico do aluno.</p>
-    {isSuperuser && <div className="mt-6"><AcademicYearArchivePanel defaultYear={lastClosedYear} /></div>}
-    <div className="mt-6"><ArchivedCollections currentUserId={currentUser?.id ?? null} isCoordenacao={isSuperuser} /></div>
+    <ArchivedPageContent showYearPanel={isSuperuser} defaultYear={lastClosedYear} currentUserId={currentUser?.id ?? null} isCoordenacao={isSuperuser} />
   </div>
 }

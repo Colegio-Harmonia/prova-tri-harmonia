@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho e verificação do GitHub verde de novo (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo e teste local com dados fictícios (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
@@ -87,6 +87,17 @@ arquivados nem ocultados** junto com a prova. Regras em
   nem gravado). O mesmo commit trouxe cores fixas em 4 telas (etiqueta de
   status da Revisar; etiqueta, número da questão e fundo das janelas da
   Recuperação): agora usam as cores do tema. Nenhuma mudança de regra.
+- **Teste local com dados fictícios e correção em Arquivadas (15/12/2026).**
+  Banco de teste montado pelo `db:bootstrap` oficial (estrutura de produção)
+  mais as migrations `0056` a `0072`, todas aplicadas sem erro; percurso como
+  coordenação e professora (arquivar e desfazer 2025, histórico, Desempenho,
+  Revisar, Recuperação). Resultados intactos depois de arquivar e de desfazer.
+  Achado: depois de arquivar ou desfazer o ano, a lista de Arquivadas só
+  mostrava a mudança ao recarregar a página, e restaurar uma prova na lista
+  não atualizava os números do painel do ano. Corrigido com
+  `ArchivedPageContent.tsx`, que liga os dois (filtros e página da lista são
+  mantidos; o aviso da última ação do painel some quando a lista muda), e 4
+  testes em `ArchivedPageContent.test.tsx`.
 
 ## Redação manuscrita — 14/12/2026
 

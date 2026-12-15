@@ -125,6 +125,8 @@ export default function StatusList({
   singularLabel: singularLabelOverride,
   archivedOnly = false,
   allowRestore = true,
+  refreshKey = 0,
+  onArchiveChange,
 }: {
   currentUserId: number | null
   isCoordenacao: boolean
@@ -134,6 +136,10 @@ export default function StatusList({
   archivedOnly?: boolean
   /** Em Arquivadas, false deixa a lista só para consulta (recuperação). */
   allowRestore?: boolean
+  /** Mudou fora da lista (ex.: arquivamento do ano): recarrega mantendo filtros e página. */
+  refreshKey?: number
+  /** Avisa quem está ao lado que uma prova foi arquivada ou restaurada aqui. */
+  onArchiveChange?: () => void
 }) {
   const [exams, setExams] = useState<ExamRow[]>([])
   const [total, setTotal] = useState(0)
@@ -155,7 +161,7 @@ export default function StatusList({
       .then((res) => res.json())
       .then((data) => (data.error ? null : setFilterOptions(data)))
       .catch(() => {})
-  }, [examKind, showArchived])
+  }, [examKind, showArchived, refreshKey])
 
   useEffect(() => {
     setLoading(true)
@@ -183,7 +189,7 @@ export default function StatusList({
       .catch(() => setError('Falha ao carregar as provas.'))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, filters, onlyMine, isCoordenacao, currentUserId, examKind, showArchived, refreshNonce])
+  }, [page, filters, onlyMine, isCoordenacao, currentUserId, examKind, showArchived, refreshNonce, refreshKey])
 
   // Toda mudança de filtro/toggle volta pra página 1 — senão dá pra ficar
   // numa página que não existe mais pro novo recorte (ex: filtro reduz o
@@ -204,6 +210,7 @@ export default function StatusList({
         return
       }
       setRefreshNonce((value) => value + 1)
+      onArchiveChange?.()
     } catch {
       setError('Falha de rede ao atualizar o arquivamento da prova.')
     } finally {

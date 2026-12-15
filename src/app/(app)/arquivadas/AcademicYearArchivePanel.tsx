@@ -29,8 +29,12 @@ async function readJson(response: Response) {
   return body
 }
 
-/** `defaultYear`: o último ano encerrado (o anterior ao vigente). */
-export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear: number }) {
+/**
+ * `defaultYear`: o último ano encerrado (o anterior ao vigente).
+ * `refreshKey`: muda quando uma prova é arquivada ou restaurada na lista ao lado.
+ * `onChanged`: avisa a lista depois de arquivar ou desfazer o ano.
+ */
+export default function AcademicYearArchivePanel({ defaultYear, refreshKey = 0, onChanged }: { defaultYear: number; refreshKey?: number; onChanged?: () => void }) {
   const [years, setYears] = useState<YearRow[]>([])
   const [year, setYear] = useState(defaultYear)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -51,7 +55,9 @@ export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear:
     }
   }, [])
 
-  useEffect(() => { void load(year) }, [load, year])
+  useEffect(() => { void load(year) }, [load, year, refreshKey])
+  // Uma prova foi restaurada na lista: o aviso da última ação do painel já não vale.
+  useEffect(() => { if (refreshKey > 0) setNotice(null) }, [refreshKey])
 
   const current = years.find((row) => row.academicYear === year)
 
@@ -66,6 +72,7 @@ export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear:
       }))
       setNotice(`${body.result.toArchive} prova(s) de ${year} arquivada(s). Os resultados dos alunos continuam nos relatórios.`)
       setConfirmation('')
+      onChanged?.()
       await load(year)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível arquivar.')
@@ -84,6 +91,7 @@ export default function AcademicYearArchivePanel({ defaultYear }: { defaultYear:
         method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ academicYear: year }),
       }))
       setNotice(`${body.result.restored} prova(s) de ${year} voltaram para a lista ativa.`)
+      onChanged?.()
       await load(year)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível desfazer.')

@@ -17,7 +17,14 @@ export const ARCHIVED_COLLECTIONS = [
 
 type ArchivedKind = (typeof ARCHIVED_COLLECTIONS)[number]['kind']
 
-export default function ArchivedCollections({ currentUserId, isCoordenacao }: { currentUserId: number | null; isCoordenacao: boolean }) {
+export default function ArchivedCollections({ currentUserId, isCoordenacao, refreshKey = 0, onArchiveChange }: {
+  currentUserId: number | null
+  isCoordenacao: boolean
+  /** Muda quando o ano é arquivado ou desfeito no painel acima: a lista recarrega. */
+  refreshKey?: number
+  /** Uma prova foi arquivada ou restaurada na lista: o painel do ano recarrega. */
+  onArchiveChange?: () => void
+}) {
   const [kind, setKind] = useState<ArchivedKind>('prova')
   const refs = useRef<Array<HTMLButtonElement | null>>([])
   const active = ARCHIVED_COLLECTIONS.find((item) => item.kind === kind)!
@@ -46,7 +53,7 @@ export default function ArchivedCollections({ currentUserId, isCoordenacao }: { 
       {!active.allowRestore && <p className="mb-4 rounded border border-border bg-surface-subtle p-3 text-sm text-content-secondary">Prova de recuperação arquivada fica só para consulta. Quando a prova de um aluno é trocada, a anterior é arquivada pela própria recuperação; para trocar de novo, use a tela da recuperação.</p>}
       {/* key: trocar de tipo recomeça a lista (filtros e página são de cada tipo). */}
       <StatusList key={kind} currentUserId={currentUserId} isCoordenacao={isCoordenacao} examKind={kind} archivedOnly allowRestore={active.allowRestore}
-        collectionLabel={active.collection} singularLabel={active.singular} />
+        collectionLabel={active.collection} singularLabel={active.singular} refreshKey={refreshKey} onArchiveChange={onArchiveChange} />
     </div>
   </div>
 }
