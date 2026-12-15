@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo e teste local com dados fictícios (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
@@ -98,6 +98,19 @@ arquivados nem ocultados** junto com a prova. Regras em
   `ArchivedPageContent.tsx`, que liga os dois (filtros e página da lista são
   mantidos; o aviso da última ação do painel some quando a lista muda), e 4
   testes em `ArchivedPageContent.test.tsx`.
+- **Ciclo 8 (15/12/2026): limpeza de sobras na pasta principal.** Foram para a
+  Lixeira do Mac (recuperáveis até esvaziar): `node_modules` e `.next` de
+  `.prod-reporting-candidate/` (2,9 GB; se refazem com instalação e build),
+  `src/app/(app)/dashboard/EnemDashboard.tsx.bak` (versão anterior ao primeiro
+  commit) e `tsconfig.json.bak` (cópia idêntica no git). Nada rastreado mudou;
+  as 76 mudanças da outra sessão na pasta principal ficaram intactas.
+  **Pendente de decisão:** o restante de `.prod-reporting-candidate/` (7 MB) tem
+  13 arquivos sem cópia em branch, tag ou GitHub — versões de 24/11 de
+  `performance/route.ts` e `DesempenhoPanel.tsx` (a mudança delas entrou no
+  `main` em `a3c07ae`, com outro texto) e 11 scripts temporários
+  (`scripts/_tmp-*`, `test_ocr_run.ts`). Só estão no git por checkpoints
+  automáticos de outra ferramenta (`refs/codex/turn-diffs/...`), que não
+  contam como cópia segura.
 
 ## Redação manuscrita — 14/12/2026
 
