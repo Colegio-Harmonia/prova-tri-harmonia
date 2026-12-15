@@ -2,13 +2,18 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 15/12/2026 — botão "Encerrar o ano letivo" só da Direção, `/arquivadas` exige login e registro da publicação do arquivamento (branch `feat/encerrar-ano-letivo`, não publicado). Anterior: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (PR #84, **publicado em 15/12/2026**). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — botão "Encerrar o ano letivo" só da Direção e `/arquivadas` exige login (PR #85, merge `a982ad3`, **publicado em 15/12/2026**, só o `web`). O botão ainda não foi apertado: 2026 segue vigente (sem valor gravado). Anterior: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (PR #84, **publicado em 15/12/2026**). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Encerrar o ano letivo (Direção) — 15/12/2026
 
 Pedido do usuário depois da publicação: um botão só para a Direção encerrar o
 ano de uma vez. Regras em [`ANO_LETIVO_VIGENTE.md`](ANO_LETIVO_VIGENTE.md).
+**Publicado em 15/12/2026 por volta das 14h05** (PR #85, merge `a982ad3`,
+imagem `prova-tri:encerrar-ano-03c0377` só no `web`); detalhes e rollback em
+[`deployment.md`](deployment.md). Quem aperta o botão é a Direção; até lá o
+ano vigente segue sem valor gravado (vale o calendário, que vira à meia-noite
+de 1º/1 no horário de Brasília).
 
 - **Configurações › Encerrar o ano letivo** (só Direção; a Coordenação não vê o
   cartão e a API responde 403). Numa transação: arquiva provas, atividades e
@@ -36,6 +41,12 @@ ano de uma vez. Regras em [`ANO_LETIVO_VIGENTE.md`](ANO_LETIVO_VIGENTE.md).
   carrega sem janela e ignora a digitação. O teste de Arquivadas
   (`ArchivedPageContent.test.tsx`) monta à mão e por isso não confere a
   confirmação digitada; a API confere.
+- Revisão automática do PR apontou dois casos, corrigidos antes do merge: o
+  cartão não recarregava a prévia quando o ano vigente era salvo no formulário
+  da mesma página, e o formulário não acompanhava encerrar/reabrir quando o
+  ano voltava ao valor com que a página abriu. Os dois agora se avisam por um
+  evento com o ano (`src/lib/settings/academicYearEvents.ts`), e cada um
+  ignora o próprio aviso.
 - **Publicação do arquivamento (PR #84) registrada** em
   [`deployment.md`](deployment.md): backup, migrations 0071/0072, imagem
   `prova-tri:arquivamento-023186c` em `web`, `worker`, `scan-worker` e
