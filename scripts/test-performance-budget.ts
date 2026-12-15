@@ -18,7 +18,9 @@ const ROUTE_BUDGETS_KIB: Record<string, number> = {
   // passou por bytes. Mesmo caso do TD-018: +0,1 KiB em /desempenho. No relatório, +0,2 KiB
   // (medido na CI: 125,1 -> 125,3): runtime + registro da aba Teia e do seu import sob demanda.
   '/(app)/desempenho/page': 132.8,
-  '/(app)/desempenho/relatorio/page': 125.3,
+  // 14/12/2026: a tabela da aba Avaliações (TanStack) e a aba Histórico viraram chunks sob
+  // demanda; o relatório caiu de 125,3 para 108,3 KiB. Limite baixado para não perder o ganho.
+  '/(app)/desempenho/relatorio/page': 108.5,
   '/(app)/desempenho/simulado-enem/page': 240,
   '/(app)/desempenho/simulado-enem/sae/page': 240,
   '/(app)/gerar/page': 120,
@@ -30,6 +32,9 @@ const manifestPath = join(process.cwd(), '.next', 'app-build-manifest.json')
 assert.ok(existsSync(manifestPath), 'Execute npm run build antes de testar o orçamento de performance.')
 
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as AppBuildManifest
+// Mede todas as rotas antes de falhar: parar na primeira escondia as outras
+// acima do limite (14/12/2026: quatro rotas já estavam acima no main).
+const exceeded: string[] = []
 for (const [route, budgetKib] of Object.entries(ROUTE_BUDGETS_KIB)) {
   const chunks = manifest.pages[route]
   assert.ok(chunks, `Rota crítica ausente do manifesto: ${route}`)
@@ -37,7 +42,8 @@ for (const [route, budgetKib] of Object.entries(ROUTE_BUDGETS_KIB)) {
   const gzipBytes = chunks.reduce((total, chunk) => total + gzipSync(readFileSync(join(process.cwd(), '.next', chunk))).length, 0)
   const gzipKib = gzipBytes / 1024
   console.log(`${route}: ${gzipKib.toFixed(1)} KiB gzip (limite ${budgetKib} KiB)`)
-  assert.ok(gzipKib <= budgetKib, `Orçamento excedido em ${route}: ${gzipKib.toFixed(1)} KiB > ${budgetKib} KiB`)
+  if (gzipKib > budgetKib) exceeded.push(`${route}: ${gzipKib.toFixed(1)} KiB > ${budgetKib} KiB`)
 }
+assert.deepEqual(exceeded, [], `Orçamento excedido:\n${exceeded.join('\n')}`)
 
 console.log('Orçamento de bundle das rotas críticas: OK')

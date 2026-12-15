@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 14/12/2026 — arquivamento do ano letivo com resultados permanentes e atividade impressa na teia (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 14/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia e histórico do aluno (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
@@ -55,8 +55,19 @@ arquivados nem ocultados** junto com a prova. Regras em
   passam a contar as questões de atividade com o mesmo peso da prova e mostram
   a origem dos itens; recuperação, painel e médias seguem só com provas.
   Sem migration. 10 testes de integração (PGlite), 12 mutações conferidas.
-- Ainda não feito (Ciclo 5 proposto): aba "Histórico" no relatório do aluno,
-  filtro por tipo em Arquivadas e nota oficial (TRI) no relatório.
+- **Ciclo 5 (mesmo branch): histórico do aluno** (`docs/HISTORICO_DO_ALUNO.md`).
+  Aba "Histórico" no relatório individual: provas, atividades impressas e
+  recuperações de todos os anos, inclusive arquivadas, com faltas e média das
+  provas por ano. Nota oficial (TRI ou percentual, como gravada) no Histórico
+  e na aba Avaliações. Arquivadas ganhou abas por tipo; recuperação arquivada
+  fica só para consulta (a API recusa restaurar). **Migration
+  `0072_exam_corrections_student_idx.sql`** (aditiva, só índice), não aplicada.
+- **Orçamento de tamanho:** `test:performance-budget` parava na primeira rota
+  acima do limite e escondia as demais; agora mede todas antes de falhar.
+  No `main` (99b2072) já estavam acima `/desempenho` (133,5 KiB), o relatório
+  do aluno (125,7), `/gerar` (120,1) e Revisar (146,0 contra 140). Com esta
+  branch o relatório caiu para 108,3 (limite baixado para 108,5) e `/gerar`
+  ficou abaixo; seguem acima `/desempenho` (133,3) e Revisar (146,2).
 
 ## Redação manuscrita — 14/12/2026
 

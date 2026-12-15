@@ -124,6 +124,7 @@ export default function StatusList({
   collectionLabel: collectionLabelOverride,
   singularLabel: singularLabelOverride,
   archivedOnly = false,
+  allowRestore = true,
 }: {
   currentUserId: number | null
   isCoordenacao: boolean
@@ -131,6 +132,8 @@ export default function StatusList({
   collectionLabel?: string
   singularLabel?: string
   archivedOnly?: boolean
+  /** Em Arquivadas, false deixa a lista só para consulta (recuperação). */
+  allowRestore?: boolean
 }) {
   const [exams, setExams] = useState<ExamRow[]>([])
   const [total, setTotal] = useState(0)
@@ -290,7 +293,7 @@ export default function StatusList({
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-content-secondary">{archivedOnly ? 'Todas as provas arquivadas compartilhadas com você.' : 'Arquivar remove a prova da lista de todos os envolvidos.'}</p>
+        <p className="text-sm text-content-secondary">{archivedOnly ? `Todas as ${collectionLabel} arquivadas compartilhadas com você.` : 'Arquivar remove a prova da lista de todos os envolvidos.'}</p>
         {isCoordenacao && (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <label className="flex min-h-10 items-center gap-2 text-sm text-content-secondary">
@@ -371,14 +374,14 @@ export default function StatusList({
                     <td className="px-2 py-3"><ImageSummary summary={exam.imageSummary} /></td>
                     <td className="px-2 py-3"><ExamDocuments exam={exam} isActivity={isActivityCollection} /></td>
                     <td className="px-2 py-3">
-                      <button
+                      {exam.archivedAt && !allowRestore ? <span className="block text-center text-xs text-content-muted">Só consulta</span> : <button
                         type="button"
                         onClick={() => toggleArchive(exam)}
                         disabled={archiveActionId === exam.id}
                         className="min-h-9 w-full rounded border border-border px-1 py-1 text-xs font-medium text-content-secondary hover:border-harmonia-green hover:text-harmonia-green disabled:opacity-50"
                       >
                         {archiveActionId === exam.id ? 'Salvando…' : exam.archivedAt ? 'Restaurar' : 'Arquivar'}
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}
@@ -412,14 +415,14 @@ export default function StatusList({
                   <div><p className="text-xs text-content-muted">Imagens</p><div className="mt-1"><ImageSummary summary={exam.imageSummary} /></div></div>
                   <div className="text-right"><p className="text-xs text-content-muted">Documentos</p><div className="mt-1"><ExamDocuments exam={exam} isActivity={isActivityCollection} /></div></div>
                 </div>
-                <button
+                {exam.archivedAt && !allowRestore ? <p className="mt-4 text-xs text-content-muted">Só consulta</p> : <button
                   type="button"
                   onClick={() => toggleArchive(exam)}
                   disabled={archiveActionId === exam.id}
                   className="mt-4 min-h-10 rounded border border-border px-3 py-1.5 text-xs font-medium text-content-secondary hover:border-harmonia-green hover:text-harmonia-green disabled:opacity-50"
                 >
-                  {archiveActionId === exam.id ? 'Salvando…' : exam.archivedAt ? 'Restaurar esta prova' : 'Arquivar'}
-                </button>
+                  {archiveActionId === exam.id ? 'Salvando…' : exam.archivedAt ? `Restaurar esta ${singularLabel}` : 'Arquivar'}
+                </button>}
               </article>
             ))}
           </div>

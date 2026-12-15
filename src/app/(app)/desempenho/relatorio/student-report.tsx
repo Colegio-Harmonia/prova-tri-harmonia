@@ -3,9 +3,8 @@
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { createColumnHelper } from '@tanstack/react-table'
-import { DataTable, type DataTableFeatures } from '@/components/ui/data-table'
 import type { MasteryResponse } from './MasterySection'
+import type { AssessmentRow } from './AssessmentsTable'
 import { isReportTab, ReportPanel, ReportTabs, type ReportTab } from './ReportTabs'
 import dynamic from 'next/dynamic'
 
@@ -15,8 +14,9 @@ const TrajectorySection = dynamic(() => import('@/components/trajectory/Trajecto
 const MasterySection = dynamic(() => import('./MasterySection'), { ssr: false, loading: () => <p className="text-sm text-content-secondary">Carregando domínio por habilidade…</p> })
 // Teia (Sinapse): ECharts só baixa quando a aba abre.
 const SkillNetworkSection = dynamic(() => import('./SkillNetworkSection'), { ssr: false, loading: () => <p className="text-sm text-content-secondary">Carregando teia…</p> })
-
-type AssessmentRow = { examId: number; subject: string; period: string; grade: number; evaluatedItems: number; pendingItems: number }
+// Tabela das avaliações (TanStack) e histórico de todos os anos: fora do carregamento inicial.
+const AssessmentsTable = dynamic(() => import('./AssessmentsTable'), { ssr: false, loading: () => <p className="mt-3 text-sm text-content-secondary">Carregando avaliações…</p> })
+const StudentHistorySection = dynamic(() => import('./StudentHistorySection'), { ssr: false, loading: () => <p className="text-sm text-content-secondary">Carregando histórico…</p> })
 
 type Profile = {
   studentId: string | null
@@ -42,15 +42,6 @@ function formatPercent(score: number | null) {
   return score === null ? '—' : `${Math.round(score * 10)}%`
 }
 
-const assessmentColumnHelper = createColumnHelper<DataTableFeatures, AssessmentRow>()
-const assessmentColumns = [
-  assessmentColumnHelper.accessor('period', { header: 'Período' }),
-  assessmentColumnHelper.accessor('subject', { header: 'Disciplina' }),
-  assessmentColumnHelper.accessor('grade', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  assessmentColumnHelper.accessor('evaluatedItems', { header: 'Itens avaliados' }),
-  assessmentColumnHelper.accessor('pendingItems', { header: 'Itens pendentes' }),
-]
-
 
 export default function StudentReport() {
   const searchParams = useSearchParams()
@@ -73,6 +64,13 @@ export default function StudentReport() {
     else params.set('student', student)
     return params.toString()
   }, [preservedQuery, student, studentId])
+  // Histórico: só a identidade do aluno, sem os filtros do Desempenho (vida escolar inteira).
+  const historyQuery = useMemo(() => {
+    const params = new URLSearchParams()
+    if (studentId) params.set('studentId', studentId)
+    else params.set('student', student)
+    return params.toString()
+  }, [student, studentId])
   const router = useRouter()
   const pathname = usePathname()
   const tabParam = searchParams.get('aba')
@@ -185,8 +183,12 @@ export default function StudentReport() {
         </section>
         <section className="rounded border border-border bg-surface p-5">
           <h2 className="text-lg font-semibold text-content-primary">Trajetória por avaliação</h2>
-          <DataTable className="mt-3" columns={assessmentColumns} data={profile.assessments} searchableColumnId="subject" searchPlaceholder="Filtrar por disciplina..." />
+          <AssessmentsTable data={profile.assessments} />
         </section>
+      </ReportPanel>
+
+      <ReportPanel id="historico" active={activeTab}>
+        <StudentHistorySection query={historyQuery} />
       </ReportPanel>
     </article>
   )

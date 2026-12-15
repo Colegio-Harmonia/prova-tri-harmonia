@@ -4,7 +4,7 @@ import { db } from '@/db/client'
 import { users } from '@/db/schema'
 import { isStaffSuperuser } from '@/lib/auth/roles'
 import { getCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
-import StatusList from '../status/StatusList'
+import ArchivedCollections from './ArchivedCollections'
 import AcademicYearArchivePanel from './AcademicYearArchivePanel'
 
 export default async function ArquivadasPage() {
@@ -16,9 +16,9 @@ export default async function ArquivadasPage() {
   // Sugere o último ano encerrado: o vigente ainda está em uso.
   const lastClosedYear = (await getCurrentAcademicYear()) - 1
   return <div>
-    <h1 className="text-lg font-semibold">Provas arquivadas</h1>
-    <p className="mt-1 text-sm text-neutral-500">Arquivo compartilhado: uma prova arquivada fica oculta tanto para o professor quanto para a secretaria. Os resultados dos alunos não são arquivados: continuam nos relatórios.</p>
+    <h1 className="text-lg font-semibold">Arquivadas</h1>
+    <p className="mt-1 text-sm text-neutral-500">Arquivo compartilhado: provas, atividades, reforços e recuperações arquivadas ficam ocultas tanto para o professor quanto para a secretaria. Os resultados dos alunos não são arquivados: continuam nos relatórios e no histórico do aluno.</p>
     {isSuperuser && <div className="mt-6"><AcademicYearArchivePanel defaultYear={lastClosedYear} /></div>}
-    <div className="mt-6"><StatusList currentUserId={currentUser?.id ?? null} isCoordenacao={isSuperuser} examKind="prova" archivedOnly /></div>
+    <div className="mt-6"><ArchivedCollections currentUserId={currentUser?.id ?? null} isCoordenacao={isSuperuser} /></div>
   </div>
 }

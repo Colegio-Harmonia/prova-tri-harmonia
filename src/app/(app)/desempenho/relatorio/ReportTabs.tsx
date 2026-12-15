@@ -10,6 +10,7 @@ export const REPORT_TABS = [
   { id: 'teia', label: 'Teia' },
   { id: 'evolucao', label: 'Evolução' },
   { id: 'avaliacoes', label: 'Avaliações' },
+  { id: 'historico', label: 'Histórico' },
 ] as const
 export type ReportTab = (typeof REPORT_TABS)[number]['id']
 

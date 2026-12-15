@@ -38,6 +38,16 @@ function teachesRecoverySubject(userId: number) {
   )))
 }
 
+/**
+ * Prova de recuperação de uma turma em que o professor dá a disciplina. Para
+ * leitura de resultado (histórico do aluno): vale também para lote arquivado.
+ */
+export function recoveryExamTaughtBy(userId: number) {
+  return exists(db.select({ id: recoveryStudents.id }).from(recoveryStudents)
+    .innerJoin(recoveryRounds, eq(recoveryRounds.id, recoveryStudents.roundId))
+    .where(and(eq(recoveryStudents.examId, generatedExams.id), teachesRecoverySubject(userId))))
+}
+
 export function listAssignedRecoveryCorrections(userId: number) {
   return db.select({
     examId: generatedExams.id,

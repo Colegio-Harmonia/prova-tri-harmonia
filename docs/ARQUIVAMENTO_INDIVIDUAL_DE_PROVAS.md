@@ -107,6 +107,11 @@ Na prática:
 | nulo | arquivada antes da 0071 (motivo desconhecido) |
 
 Restaurar uma prova (`DELETE /api/exams/:id/archive`) limpa os três campos.
+Prova de recuperação arquivada não é restaurada por aí (409, desde 14/12/2026):
+quando a prova de um aluno é trocada, a anterior é arquivada pela própria
+recuperação, e restaurá-la deixaria duas versões ativas. A troca é feita na
+tela da recuperação; o "Desfazer" do lote do ano continua devolvendo as
+recuperações que ele arquivou.
 
 ## Arquivamento em lote do ano letivo
 
@@ -117,7 +122,8 @@ Código em `src/lib/exams/academicYearArchive.ts`; API em
 Só se arquiva ano **já encerrado**: o ano letivo vigente e anos futuros são
 recusados (409, `yearArchiveBlockedReason`), e a prévia explica o motivo. Para
 arquivar 2026, a coordenação primeiro define 2027 como vigente em
-Configurações (ver `ANO_LETIVO_VIGENTE.md`). Restaurar continua livre.
+Configurações (ver `ANO_LETIVO_VIGENTE.md`). Restaurar continua livre, menos
+prova de recuperação (ver acima).
 
 
 - `GET` — situação por ano; com `?academicYear=2026`, a prévia.
@@ -134,6 +140,15 @@ Ficam ativas (prova arquivada não pode mais ser corrigida):
   presente;
 - prova de recuperação cujo lote (`recovery_rounds`) não está arquivado.
 
-Rodar de novo depois que essas terminarem arquiva só o que faltou. A tela
-Arquivadas lista só `exam_kind = 'prova'`; atividades, reforços e
-recuperações arquivadas pelo lote voltam pelo "Desfazer".
+Rodar de novo depois que essas terminarem arquiva só o que faltou.
+
+## Tela Arquivadas por tipo (14/12/2026)
+
+`/arquivadas` tem uma aba por tipo: **Provas, Atividades, Reforço ENEM e
+Recuperação** (`ArchivedCollections.tsx`). Cada aba usa a mesma lista e as
+mesmas permissões do tipo (`/api/exams?archived=true&examKind=...`): professor
+vê a prova atribuída a ele e a atividade ou reforço que criou; Coordenação e
+Direção veem tudo. Na aba Recuperação a lista é só para consulta (sem
+"Restaurar"), pelo motivo descrito em "Autoria e motivo". Antes, a tela
+mostrava só provas, e atividade, reforço ou recuperação arquivada não aparecia
+em lugar nenhum.
