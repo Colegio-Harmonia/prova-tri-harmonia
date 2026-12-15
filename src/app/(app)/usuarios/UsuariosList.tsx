@@ -261,5 +261,5 @@ function Metric({ label, value }: { label: string; value: number }) {
 }
 
 function auditLabel(action: string) {
-  return ({ user_created: 'Conta criada', user_updated: 'Conta atualizada', user_activated: 'Conta ativada', user_deactivated: 'Conta desativada', academic_year_archived: 'Ano letivo arquivado', academic_year_restored: 'Arquivamento do ano letivo desfeito', current_academic_year_updated: 'Ano letivo vigente alterado', acervo_api_url_updated: 'Endereço do acervo alterado' } as Record<string, string>)[action] ?? 'Alteração registrada'
+  return ({ user_created: 'Conta criada', user_updated: 'Conta atualizada', user_activated: 'Conta ativada', user_deactivated: 'Conta desativada', academic_year_archived: 'Ano letivo arquivado', academic_year_restored: 'Arquivamento do ano letivo desfeito', academic_year_closed: 'Ano letivo encerrado', academic_year_reopened: 'Ano letivo reaberto', current_academic_year_updated: 'Ano letivo vigente alterado', acervo_api_url_updated: 'Endereço do acervo alterado' } as Record<string, string>)[action] ?? 'Alteração registrada'
 }

@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+// A janela precisa existir antes de o React carregar; senão ele não escuta a
+// digitação ('input') e o teste não veria a confirmação digitada.
+import React, { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import AcademicYearClosingCard from './AcademicYearClosingCard'
+
+const refresh = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
+vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }))
+
+// Servidor de mentira: 2026 vigente; encerrar troca para 2027, reabrir volta.
+let root: Root
+let host: HTMLElement
+let current: number
+let posts: unknown[]
+let singular: boolean
+
+function closingState() {
+  const closedLast = current === 2027
+  if (singular) {
+    return {
+      currentAcademicYear: 2026, configured: true, reopen: null,
+      closing: {
+        academicYear: 2026, nextAcademicYear: 2027, blockedReason: null, toArchive: 1, byKind: { atividade: 1 }, alreadyArchived: 0,
+        inCorrection: { exams: 1, pendingCorrections: 1 }, activeRecovery: { exams: 1, rounds: 1, roundsByStatus: { aberto: 1 } },
+        preservedResults: { corrections: 1, reviewed: 0 }, nextYearPlans: 1, confirmationText: 'ENCERRAR 2026',
+      },
+    }
+  }
+  return {
+    currentAcademicYear: current,
+    configured: true,
+    closing: {
+      academicYear: current,
+      nextAcademicYear: current + 1,
+      blockedReason: closedLast ? 'Só dá para encerrar 2027 a partir de 1º de janeiro de 2027.' : null,
+      toArchive: 1300,
+      byKind: { prova: 1200, atividade: 100 },
+      alreadyArchived: 531,
+      inCorrection: { exams: 54, pendingCorrections: 1043 },
+      activeRecovery: { exams: 400, rounds: 185, roundsByStatus: { aberto: 63, impresso: 56 } },
+      preservedResults: { corrections: 6000, reviewed: 5000 },
+      nextYearPlans: 2,
+      confirmationText: `ENCERRAR ${current}`,
+    },
+    reopen: closedLast ? { academicYear: 2026, closedAt: '2026-12-15T18:00:00.000Z', closedBy: 'Diretora', blockedReason: null } : null,
+  }
+}
+
+function json(body: unknown) {
+  return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+}
+
+function fakeServer(url: string, options?: RequestInit) {
+  if (url !== '/api/admin/academic-year-closing') throw new Error(`rota inesperada no teste: ${url}`)
+  if (options?.method !== 'POST') return json(closingState())
+  const body = JSON.parse(String(options.body))
+  posts.push(body)
+  if (body.action === 'encerrar') {
+    current = 2027
+    return json({ ok: true, result: { academicYear: 2026, currentAcademicYear: 2027, archived: 1300, keptActiveRecovery: 400 } })
+  }
+  current = 2026
+  return json({ ok: true, result: { academicYear: 2026, currentAcademicYear: 2026, restored: 1300 } })
+}
+
+async function settle() {
+  for (let i = 0; i < 8; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+}
+
+const text = () => host.textContent ?? ''
+const button = (label: string) => [...host.querySelectorAll('button')].find((item) => item.textContent === label)
+
+async function type(value: string) {
+  const input = host.querySelector('form input') as HTMLInputElement
+  const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    setValue.call(input, value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+}
+
+beforeEach(async () => {
+  current = 2026
+  singular = false
+  posts = []
+  refresh.mockClear()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('fetch', vi.fn(fakeServer))
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  await act(async () => root.render(<AcademicYearClosingCard />))
+  await settle()
+})
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+describe('Configurações: encerrar o ano letivo', () => {
+  it('mostra a prévia e só libera o botão com a confirmação digitada', async () => {
+    expect(text()).toContain('Encerrar o ano letivo 2026')
+    expect(text()).toContain('1.300 itens de 2026 vão para Arquivadas (1.200 provas, 100 atividades)')
+    expect(text()).toContain('54 desses itens ainda têm correção em andamento (1.043 correções pendentes')
+    expect(text()).toContain('Ficam de fora 400 provas de recuperação, de 185 lotes ainda não arquivados (63 abertos, 56 impressos)')
+    expect(text()).toContain('Há 2 planejamentos de 2027 cadastrados.')
+
+    const submit = button('Encerrar 2026')!
+    expect(submit.disabled).toBe(true)
+    await type('ENCERRAR 2025')
+    expect(submit.disabled).toBe(true)
+    await type('encerrar 2026')
+    expect(submit.disabled).toBe(false)
+    expect(posts).toEqual([])
+  })
+
+  it('encerrar avisa o novo ano vigente, atualiza a página e oferece reabrir', async () => {
+    await type('ENCERRAR 2026')
+    await act(async () => { button('Encerrar 2026')!.click() })
+    await settle()
+
+    expect(posts).toEqual([{ action: 'encerrar', academicYear: 2026, confirmation: 'ENCERRAR 2026' }])
+    expect(text()).toContain('2026 encerrado. 2027 é o ano letivo vigente, e 1.300 itens foram para Arquivadas.')
+    expect(refresh).toHaveBeenCalled()
+    expect(text()).toContain('Só dá para encerrar 2027 a partir de 1º de janeiro de 2027.')
+    expect(host.querySelector('form')).toBeNull()
+    expect(text()).toContain('2026 foi encerrado em 15/12/2026 por Diretora.')
+
+    await act(async () => { button('Reabrir 2026')!.click() })
+    await settle()
+    expect(posts).toContainEqual({ action: 'reabrir', academicYear: 2026 })
+    expect(text()).toContain('2026 reaberto: é de novo o ano letivo vigente, e 1.300 itens voltaram à visão ativa.')
+    expect(button('Reabrir 2026')).toBeUndefined()
+  })
+
+  it('usa o singular quando o número é 1', async () => {
+    singular = true
+    await act(async () => root.render(<AcademicYearClosingCard key="singular" />))
+    await settle()
+    expect(text()).toContain('1 item de 2026 vai para Arquivadas (1 atividade).')
+    expect(text()).toContain('1 desses itens ainda tem correção em andamento (1 correção pendente de alunos presentes)')
+    expect(text()).toContain('Ficam de fora 1 prova de recuperação, de 1 lote ainda não arquivado (1 aberto)')
+    expect(text()).toContain('Há 1 planejamento de 2027 cadastrado. O resultado de aluno ligado aos itens arquivados continua valendo.')
+  })
+
+  it('reabrir pede confirmação antes de mudar alguma coisa', async () => {
+    current = 2027
+    await act(async () => root.render(<AcademicYearClosingCard key="de-novo" />))
+    await settle()
+    vi.mocked(window.confirm).mockReturnValue(false)
+    await act(async () => { button('Reabrir 2026')!.click() })
+    await settle()
+    expect(posts).toEqual([])
+  })
+})

@@ -764,3 +764,41 @@ payload. Rollback: prova-tri:before-bloom-label. Worker não foi recriado.
   `c89676574fd9f461a5f3e2c428f9190eb03b8cfd1f073c35661cf03890a5f2fc`;
   anterior em `prova-tri:pre-enem-progressive-20261109`. Web saudável, worker
   iniciado e login HTTPS 200. Os testes de busca não criaram provas.
+
+## Arquivamento do ano letivo em produção — 15/12/2026
+
+- PR #84 mesclado no `main` (merge `023186c`) e publicado por volta das 12h20.
+  A árvore de código do servidor (`main@50e7814` com 11 arquivos da recuperação
+  sem commit, de outra sessão) faria o `deploy:production` recusar; por isso a
+  imagem foi construída a partir de `git archive 023186c` numa pasta separada
+  (`/home/eduardo/build-023186c`), com o mesmo `docker build --secret` do
+  script. Imagem `prova-tri:arquivamento-023186c`.
+- Antes de tudo: backup `pg_dump` em
+  `/home/eduardo/backups/prova_tri-antes-arquivamento-20261215-121110.dump`
+  (124 MB), cópia do `docker-compose.yml` e lista das imagens em uso, com o
+  mesmo carimbo.
+- Migrations `0071_exam_archive_metadata.sql` e
+  `0072_exam_corrections_student_idx.sql` aplicadas no `prova_tri`, cada uma
+  numa transação, com conferência do nome do banco e `ON_ERROR_STOP`.
+- Trocados para a imagem nova: `web`, `worker`, `scan-worker` e `ocr-worker`.
+  O compose passou a fixar `image:` nesses quatro: antes os três workers
+  dependiam de `PROVA_TRI_IMAGE` do `.env.local`, que não era a imagem em
+  execução neles.
+- **Não trocados, de propósito:** `solo-worker`, `recovery-approval`,
+  `recovery-aee` e `essay-worker`. Os três primeiros rodam código que nunca
+  entrou no `main` (comparação arquivo a arquivo com o histórico do `main`);
+  `recovery-aee`, por exemplo, tem a redução de alternativas para A–D. Eles não
+  usam o diagnóstico da recuperação nem as listas de provas: o de aprovação só
+  gera os documentos do lote e o do AEE só adapta questões. O `essay-worker`
+  já estava igual ao `main` de 14/12.
+- Rollback: `/home/eduardo/backups/ROLLBACK-arquivamento-20261215.txt` (imagens
+  anteriores por serviço; a antiga do `ocr-worker` ganhou o nome
+  `prova-tri:ocr-antes-arquivamento-20261215`). Não restaurar o compose antigo
+  sem fixar as imagens.
+- Conferido depois: `/login` 200, rotas protegidas redirecionam, APIs de
+  administração 401 sem login, zero erros nos logs dos serviços trocados,
+  `web` com 339 MiB, `exam_corrections` com 6.346 linhas antes e depois, fila
+  vazia. Na sessão do usuário (só leitura): Arquivadas com o painel do ano,
+  painel inicial, Desempenho e a aba Histórico do relatório do aluno.
+- Achado na conferência: `/arquivadas` abria sem login (só a casca, sem
+  dados). Corrigido no PR seguinte (encerramento do ano pela Direção).

@@ -12,6 +12,10 @@
 // - correção em andamento: status aplicado/parcialmente_corrigida ou alguma
 //   correção pendente de aluno presente;
 // - prova de recuperação de um lote ainda não arquivado.
+//
+// O encerramento do ano pela Direção (academicYearClosing.ts) usa o mesmo lote
+// e o mesmo motivo, mas arquiva também as provas com correção em andamento: a
+// Direção já decidiu que o ano acabou. Só a recuperação aberta continua ativa.
 
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { db } from '@/db/client'
@@ -23,6 +27,7 @@ const IN_CORRECTION_STATUSES = ['aplicado', 'parcialmente_corrigida'] as const
 const ID_BATCH = 1000
 
 type Executor = Pick<typeof db, 'select' | 'selectDistinct'>
+type Writer = Pick<typeof db, 'update' | 'insert'>
 
 export type AcademicYearArchivePlan = {
   academicYear: number
@@ -30,6 +35,8 @@ export type AcademicYearArchivePlan = {
   toArchive: number[]
   /** Provas que ficam ativas, com o motivo. */
   kept: { inCorrection: number[]; activeRecovery: number[] }
+  /** Provas com correção em andamento que o lote arquiva mesmo assim (só no encerramento do ano). */
+  archivedInCorrection: number[]
   alreadyArchived: number
   byKind: Partial<Record<ExamKind, number>>
   byStatus: Record<string, number>
@@ -77,7 +84,13 @@ async function idsWhere(executor: Executor, ids: number[], query: (batch: number
   return found
 }
 
-export async function planAcademicYearArchive(academicYear: number, executor: Executor = db): Promise<AcademicYearArchivePlan> {
+export type AcademicYearArchiveOptions = {
+  /** false no encerramento do ano: a prova em correção também vai para Arquivadas. */
+  keepInCorrection?: boolean
+}
+
+export async function planAcademicYearArchive(academicYear: number, executor: Executor = db, options: AcademicYearArchiveOptions = {}): Promise<AcademicYearArchivePlan> {
+  const keepInCorrection = options.keepInCorrection ?? true
   const exams = await executor.select({ id: generatedExams.id, examKind: generatedExams.examKind, status: generatedExams.status, archivedAt: generatedExams.archivedAt })
     .from(generatedExams).where(eq(generatedExams.academicYear, academicYear))
   const active = exams.filter((exam) => !exam.archivedAt)
@@ -96,6 +109,7 @@ export async function planAcademicYearArchive(academicYear: number, executor: Ex
     academicYear,
     toArchive: [],
     kept: { inCorrection: [], activeRecovery: [] },
+    archivedInCorrection: [],
     alreadyArchived: exams.length - active.length,
     byKind: {},
     byStatus: {},
@@ -103,7 +117,9 @@ export async function planAcademicYearArchive(academicYear: number, executor: Ex
   }
   for (const exam of active) {
     if (exam.examKind === 'recuperacao' && inActiveRecovery.has(exam.id)) { plan.kept.activeRecovery.push(exam.id); continue }
-    if ((IN_CORRECTION_STATUSES as readonly string[]).includes(exam.status) || withPendingCorrection.has(exam.id)) { plan.kept.inCorrection.push(exam.id); continue }
+    const inCorrection = (IN_CORRECTION_STATUSES as readonly string[]).includes(exam.status) || withPendingCorrection.has(exam.id)
+    if (inCorrection && keepInCorrection) { plan.kept.inCorrection.push(exam.id); continue }
+    if (inCorrection) plan.archivedInCorrection.push(exam.id)
     plan.toArchive.push(exam.id)
     plan.byKind[exam.examKind] = (plan.byKind[exam.examKind] ?? 0) + 1
     plan.byStatus[exam.status] = (plan.byStatus[exam.status] ?? 0) + 1
@@ -120,6 +136,29 @@ export async function planAcademicYearArchive(academicYear: number, executor: Ex
   return plan
 }
 
+/** Arquiva as provas do lote numa transação já aberta. */
+export async function archivePlannedExams(tx: Writer, plan: AcademicYearArchivePlan, actorId: number) {
+  const archivedAt = new Date()
+  for (const batch of chunks(plan.toArchive)) {
+    await tx.update(generatedExams)
+      .set({ archivedAt, archivedBy: actorId, archiveReason: YEAR_ARCHIVE_REASON })
+      .where(and(inArray(generatedExams.id, batch), isNull(generatedExams.archivedAt)))
+  }
+}
+
+/** Desfaz o lote do ano numa transação já aberta; devolve as provas restauradas. */
+export async function restoreYearBatch(tx: Writer, academicYear: number) {
+  const restored = await tx.update(generatedExams)
+    .set({ archivedAt: null, archivedBy: null, archiveReason: null })
+    .where(and(
+      eq(generatedExams.academicYear, academicYear),
+      eq(generatedExams.archiveReason, YEAR_ARCHIVE_REASON),
+      isNotNull(generatedExams.archivedAt),
+    ))
+    .returning({ id: generatedExams.id })
+  return restored.map((row) => row.id)
+}
+
 export async function archiveAcademicYear(academicYear: number, actorId: number) {
   const blocked = yearArchiveBlockedReason(academicYear, await getCurrentAcademicYear())
   if (blocked) throw new AcademicYearArchiveError(blocked, 409)
@@ -127,12 +166,7 @@ export async function archiveAcademicYear(academicYear: number, actorId: number)
     // Recalcula dentro da transação: o que vale é o estado no momento do clique,
     // não o da prévia que a pessoa viu antes.
     const plan = await planAcademicYearArchive(academicYear, tx)
-    const archivedAt = new Date()
-    for (const batch of chunks(plan.toArchive)) {
-      await tx.update(generatedExams)
-        .set({ archivedAt, archivedBy: actorId, archiveReason: YEAR_ARCHIVE_REASON })
-        .where(and(inArray(generatedExams.id, batch), isNull(generatedExams.archivedAt)))
-    }
+    await archivePlannedExams(tx, plan, actorId)
     await tx.insert(administrativeAudit).values({
       action: 'academic_year_archived',
       actorId,
@@ -163,15 +197,7 @@ export async function academicYearArchiveOverview() {
 /** Desfaz só o lote de ano letivo; provas arquivadas à mão continuam arquivadas. */
 export async function restoreAcademicYear(academicYear: number, actorId: number) {
   return db.transaction(async (tx) => {
-    const restored = await tx.update(generatedExams)
-      .set({ archivedAt: null, archivedBy: null, archiveReason: null })
-      .where(and(
-        eq(generatedExams.academicYear, academicYear),
-        eq(generatedExams.archiveReason, YEAR_ARCHIVE_REASON),
-        isNotNull(generatedExams.archivedAt),
-      ))
-      .returning({ id: generatedExams.id })
-    const restoredExamIds = restored.map((row) => row.id)
+    const restoredExamIds = await restoreYearBatch(tx, academicYear)
     await tx.insert(administrativeAudit).values({
       action: 'academic_year_restored',
       actorId,
