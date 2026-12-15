@@ -4,6 +4,7 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ACADEMIC_YEAR_CHANGED_EVENT } from '@/lib/settings/academicYearEvents'
 import AcademicYearClosingCard from './AcademicYearClosingCard'
 
 const refresh = vi.fn()
@@ -58,6 +59,9 @@ function fakeServer(url: string, options?: RequestInit) {
   if (options?.method !== 'POST') return json(closingState())
   const body = JSON.parse(String(options.body))
   posts.push(body)
+  if (body.action === 'encerrar' && body.academicYear !== current) {
+    return Promise.resolve(new Response(JSON.stringify({ error: `Só o ano letivo vigente pode ser encerrado. O vigente é ${current}.` }), { status: 409, headers: { 'Content-Type': 'application/json' } }))
+  }
   if (body.action === 'encerrar') {
     current = 2027
     return json({ ok: true, result: { academicYear: 2026, currentAcademicYear: 2027, archived: 1300, keptActiveRecovery: 400 } })
@@ -141,6 +145,34 @@ describe('Configurações: encerrar o ano letivo', () => {
     expect(text()).toContain('1 desses itens ainda tem correção em andamento (1 correção pendente de alunos presentes)')
     expect(text()).toContain('Ficam de fora 1 prova de recuperação, de 1 lote ainda não arquivado (1 aberto)')
     expect(text()).toContain('Há 1 planejamento de 2027 cadastrado. O resultado de aluno ligado aos itens arquivados continua valendo.')
+  })
+
+  it('recarrega a prévia quando o ano vigente é salvo no formulário ao lado', async () => {
+    await type('ENCERRAR 2026')
+    current = 2027
+    await act(async () => { window.dispatchEvent(new Event(ACADEMIC_YEAR_CHANGED_EVENT)) })
+    await settle()
+    expect(text()).toContain('Encerrar o ano letivo 2027')
+    expect(text()).toContain('Só dá para encerrar 2027 a partir de 1º de janeiro de 2027.')
+    expect(host.querySelector('form')).toBeNull()
+
+    current = 2026
+    await act(async () => { window.dispatchEvent(new Event(ACADEMIC_YEAR_CHANGED_EVENT)) })
+    await settle()
+    expect(text()).toContain('Encerrar o ano letivo 2026')
+    expect((host.querySelector('form input') as HTMLInputElement).value).toBe('')
+    expect(posts).toEqual([])
+  })
+
+  it('com a prévia velha, o erro do servidor aparece e o cartão mostra o ano certo', async () => {
+    current = 2027
+    await type('ENCERRAR 2026')
+    await act(async () => { button('Encerrar 2026')!.click() })
+    await settle()
+    expect(posts).toEqual([{ action: 'encerrar', academicYear: 2026, confirmation: 'ENCERRAR 2026' }])
+    expect(text()).toContain('Só o ano letivo vigente pode ser encerrado. O vigente é 2027.')
+    expect(text()).toContain('Encerrar o ano letivo 2027')
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('reabrir pede confirmação antes de mudar alguma coisa', async () => {

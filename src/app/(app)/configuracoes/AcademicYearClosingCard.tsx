@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '@/lib/api/client'
 import type { AcademicYearClosingState } from '@/lib/exams/academicYearClosing'
+import { ACADEMIC_YEAR_CHANGED_EVENT } from '@/lib/settings/academicYearEvents'
 
 const KIND_LABELS: Record<string, [string, string]> = { prova: ['prova', 'provas'], atividade: ['atividade', 'atividades'], reforco_enem: ['reforço ENEM', 'reforços ENEM'], recuperacao: ['prova de recuperação', 'provas de recuperação'] }
 const ROUND_STATUS_LABELS: Record<string, [string, string]> = { aberto: ['aberto', 'abertos'], em_aprovacao: ['em aprovação', 'em aprovação'], aprovado: ['aprovado', 'aprovados'], impresso: ['impresso', 'impressos'] }
@@ -38,6 +39,18 @@ export default function AcademicYearClosingCard() {
 
   useEffect(() => { void load() }, [load])
 
+  // O ano vigente salvo no formulário ao lado muda o ano a encerrar: recarrega.
+  useEffect(() => {
+    const onYearChanged = () => {
+      setConfirmation('')
+      setNotice('')
+      setError('')
+      void load()
+    }
+    window.addEventListener(ACADEMIC_YEAR_CHANGED_EVENT, onYearChanged)
+    return () => window.removeEventListener(ACADEMIC_YEAR_CHANGED_EVENT, onYearChanged)
+  }, [load])
+
   async function send(body: object) {
     setBusy(true)
     setError('')
@@ -49,6 +62,9 @@ export default function AcademicYearClosingCard() {
       return data.result
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível concluir. Nada foi alterado.')
+      // A prévia pode estar velha (ano trocado em outra aba): mostra o estado atual.
+      setConfirmation('')
+      await load()
       return null
     } finally {
       setBusy(false)

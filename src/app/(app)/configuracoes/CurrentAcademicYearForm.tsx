@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { type FormEvent, useState } from 'react'
 import { apiRequest } from '@/lib/api/client'
+import { ACADEMIC_YEAR_CHANGED_EVENT } from '@/lib/settings/academicYearEvents'
 
 type Props = { initialYear: number; configured: boolean; allowedYears: number[] }
 
@@ -29,6 +30,7 @@ export default function CurrentAcademicYearForm({ initialYear, configured: initi
       setSavedYear(data.year)
       setYear(data.year)
       setConfigured(true)
+      window.dispatchEvent(new Event(ACADEMIC_YEAR_CHANGED_EVENT))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível salvar o ano letivo.')
     } finally { setSaving(false) }
