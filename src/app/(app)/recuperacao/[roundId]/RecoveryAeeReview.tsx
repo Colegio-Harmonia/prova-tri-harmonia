@@ -32,7 +32,7 @@ function IndicadoresQuestao({ question: q }: { question: ExamQuestion }) {
   const chip = 'rounded bg-surface-subtle px-2 py-0.5 text-content-secondary'
   return <>
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <h4 className="rounded-full bg-harmonia-green px-2.5 py-1 font-semibold text-white">Questão {q.number}</h4>
+      <h4 className="rounded-full bg-harmonia-green px-2.5 py-1 font-semibold text-action-primary-foreground">Questão {q.number}</h4>
       <span className="rounded bg-status-info-surface px-2 py-0.5 font-medium text-status-info-content">{origin} (Adaptado)</span>
       {questionProvenanceTags(q).map(label => <span key={label} className={chip}>{label}</span>)}
       <span className={chip}>{q.type}</span>
@@ -74,7 +74,7 @@ function Comparison({ examId, original, adapted, onClose }: { examId: number; or
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const dialog = ref.current!; dialog.showModal(); return () => dialog.close() }, [])
   return <dialog ref={ref} aria-labelledby="compare-title" onCancel={onClose}
-    className="m-auto max-h-[90dvh] w-[96vw] max-w-6xl overflow-auto rounded-xl border border-border bg-surface p-0 text-content-primary backdrop:bg-black/60">
+    className="m-auto max-h-[90dvh] w-[96vw] max-w-6xl overflow-auto rounded-xl border border-border bg-surface p-0 text-content-primary backdrop:bg-content-primary/50">
     <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface px-4 py-3">
       <h2 id="compare-title" className="font-semibold">Comparar questão {original.number}</h2>
       <button autoFocus type="button" className={button} onClick={onClose}>Fechar</button>

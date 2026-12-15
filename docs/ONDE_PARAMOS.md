@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno e Revisar/Desempenho dentro do orçamento de tamanho (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho e verificação do GitHub verde de novo (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
@@ -79,6 +79,14 @@ arquivados nem ocultados** junto com a prova. Regras em
   `/desempenho` 116,5) e Arquivadas entrou no orçamento (127,5). Agora todas
   as rotas medidas passam; TD-018 atualizado (falta só Revisar chegar à meta
   de 130).
+- **Ciclo 7 (mesmo branch, 15/12/2026): verificação do GitHub verde de novo.**
+  A `Quality` estava vermelha desde 08/12 (último verde em 07/12, PR #80): o
+  commit `a3c07ae` fez a troca de questão recusar usuário desativado e prova
+  arquivada, mas o usuário falso de `regenerate-question/route.test.ts` não
+  tinha `active`. Teste corrigido, mais 2 testes da recusa (403, nada gerado
+  nem gravado). O mesmo commit trouxe cores fixas em 4 telas (etiqueta de
+  status da Revisar; etiqueta, número da questão e fundo das janelas da
+  Recuperação): agora usam as cores do tema. Nenhuma mudança de regra.
 
 ## Redação manuscrita — 14/12/2026
 

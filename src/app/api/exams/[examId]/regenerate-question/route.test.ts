@@ -60,11 +60,8 @@ describe('substituição pelo outro tipo original do acervo', () => {
     const payload = examGenerationResultSchema.parse({ metadata: {
       generationEngine: engine, segment: 'anos-iniciais', gradeYear: 3, subject: 'Matemática', questionCount: 1, objectiveCount: requestedType === 'objetiva' ? 1 : 0, discursiveCount: requestedType === 'descritiva' ? 1 : 0, alternativesCount: 2,
     }, questions: [requested] })
-    mocks.authorize.mockResolvedValue({ currentUser: { id: 8 }, exam: { id: 31, status: 'atribuido', segment: 'anos-iniciais', gradeYear: 3, academicYear: 2026, subject: 'Matemática', generationPayload: payload } })
-    const response = await POST(new NextRequest('http://test.local/api/exams/31/regenerate-question', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionNumber: 1, sourcePreference: 'auto' }),
-    }), { params: Promise.resolve({ examId: '31' }) })
-    if (!response) throw new Error('A rota não retornou resposta.')
+    mocks.authorize.mockResolvedValue({ currentUser: { id: 8, active: true }, exam: { id: 31, status: 'atribuido', segment: 'anos-iniciais', gradeYear: 3, academicYear: 2026, subject: 'Matemática', archivedAt: null, generationPayload: payload } })
+    const response = await swapQuestion()
     const body = await response.json()
     expect(response.status, JSON.stringify(body)).toBe(200)
     expect(body.question).toMatchObject({ type: replacement.type, source: 'acervo', alternatives: replacement.alternatives, correctLetter: replacement.correctLetter, expectedAnswer: replacement.expectedAnswer })
@@ -73,5 +70,37 @@ describe('substituição pelo outro tipo original do acervo', () => {
       generationPayload: expect.objectContaining({ metadata: expect.objectContaining(counts) }),
     }))
     if (engine) expect(body.question.generationContext.alternativesCount).toBe(replacement.alternatives?.length ?? 0)
+  })
+})
+
+async function swapQuestion() {
+  const response = await POST(new NextRequest('http://test.local/api/exams/31/regenerate-question', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionNumber: 1, sourcePreference: 'auto' }),
+  }), { params: Promise.resolve({ examId: '31' }) })
+  if (!response) throw new Error('A rota não retornou resposta.')
+  return response
+}
+
+describe('troca de questão recusada', () => {
+  const payload = examGenerationResultSchema.parse({ metadata: {
+    generationEngine: 'whole-exam-v1', segment: 'anos-iniciais', gradeYear: 3, subject: 'Matemática', questionCount: 1, objectiveCount: 1, discursiveCount: 0, alternativesCount: 2,
+  }, questions: [original] })
+  const exam = { id: 31, status: 'atribuido', segment: 'anos-iniciais', gradeYear: 3, academicYear: 2026, subject: 'Matemática', archivedAt: null, generationPayload: payload }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.generate.mockResolvedValue({ question: descriptive, warnings: [] })
+  })
+
+  it.each([
+    ['usuário desativado', { id: 8, active: false }, exam],
+    ['prova arquivada', { id: 8, active: true }, { ...exam, archivedAt: new Date('2026-12-14T12:00:00Z') }],
+  ] as const)('%s: responde 403 sem gerar nem gravar nada', async (_case, currentUser, examRow) => {
+    mocks.authorize.mockResolvedValue({ currentUser, exam: examRow })
+    const response = await swapQuestion()
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: 'Prova indisponível para revisão.' })
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.set).not.toHaveBeenCalled()
   })
 })

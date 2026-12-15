@@ -22,7 +22,7 @@ function StatusPill({ status }: { status: RecoveryRoundStatus }) {
   const approved = status === 'aprovado' || status === 'impresso'
   return <div className="flex flex-wrap items-center gap-2">
     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${approved
-      ? 'bg-status-success-surface text-status-success-content' : 'bg-neutral-600 text-white'}`}>
+      ? 'bg-status-success-surface text-status-success-content' : 'bg-content-muted text-content-inverse'}`}>
       {approved ? 'Aprovado' : 'Aguardando aprovação'}
     </span>
     <span className="text-xs text-content-muted">{ROUND_STATUS_LABELS[status]}</span>
