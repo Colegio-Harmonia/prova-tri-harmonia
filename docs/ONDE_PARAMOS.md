@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 14/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia e histórico do aluno (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno e Revisar/Desempenho dentro do orçamento de tamanho (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
@@ -68,6 +68,17 @@ arquivados nem ocultados** junto com a prova. Regras em
   do aluno (125,7), `/gerar` (120,1) e Revisar (146,0 contra 140). Com esta
   branch o relatório caiu para 108,3 (limite baixado para 108,5) e `/gerar`
   ficou abaixo; seguem acima `/desempenho` (133,3) e Revisar (146,2).
+- **Ciclo 6 (mesmo branch, 15/12/2026): Revisar e Desempenho dentro do
+  limite**, sem mudar o que as telas mostram. Revisar carregava o `zod`
+  inteiro só para ler os avisos de qualidade: a leitura foi para
+  `src/lib/exams/qualityDiagnosticsReview.ts` (sem `zod`;
+  `qualityDiagnostics.ts` reexporta para o servidor) e a tela caiu de 146,2
+  para 132,8 KiB. As tabelas de Turma, Coordenação e Escola do `/desempenho`
+  viraram chunk sob demanda (`PerformanceTable.tsx`, com "Carregando
+  tabela…"): 133,3 → 115,9 KiB. Limites baixados ao medido (Revisar 133,5,
+  `/desempenho` 116,5) e Arquivadas entrou no orçamento (127,5). Agora todas
+  as rotas medidas passam; TD-018 atualizado (falta só Revisar chegar à meta
+  de 130).
 
 ## Redação manuscrita — 14/12/2026
 

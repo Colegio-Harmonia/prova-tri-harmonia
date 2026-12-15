@@ -17,15 +17,21 @@ const ROUTE_BUDGETS_KIB: Record<string, number> = {
   // do webpack cresce alguns bytes em toda rota e /desempenho, já no limite exato no main,
   // passou por bytes. Mesmo caso do TD-018: +0,1 KiB em /desempenho. No relatório, +0,2 KiB
   // (medido na CI: 125,1 -> 125,3): runtime + registro da aba Teia e do seu import sob demanda.
-  '/(app)/desempenho/page': 132.8,
+  // 15/12/2026: as tabelas das visões Turma, Coordenação e Escola (TanStack) viraram chunk sob
+  // demanda; /desempenho caiu de 133,3 para 115,9 KiB (abaixo da meta de 125). Limite baixado.
+  '/(app)/desempenho/page': 116.5,
   // 14/12/2026: a tabela da aba Avaliações (TanStack) e a aba Histórico viraram chunks sob
   // demanda; o relatório caiu de 125,3 para 108,3 KiB. Limite baixado para não perder o ganho.
   '/(app)/desempenho/relatorio/page': 108.5,
   '/(app)/desempenho/simulado-enem/page': 240,
   '/(app)/desempenho/simulado-enem/sae/page': 240,
   '/(app)/gerar/page': 120,
-  '/(app)/gerar/[examId]/revisar/page': 140,
+  // 15/12/2026: a leitura dos diagnósticos de qualidade saiu do módulo com zod; a tela de
+  // revisão não carrega mais a biblioteca de validação (146,2 -> 132,8 KiB). Meta: 130.
+  '/(app)/gerar/[examId]/revisar/page': 133.5,
   '/(app)/status/page': 130,
+  // 15/12/2026: Arquivadas (abas por tipo e arquivamento do ano letivo) entra no orçamento.
+  '/(app)/arquivadas/page': 127.5,
 }
 
 const manifestPath = join(process.cwd(), '.next', 'app-build-manifest.json')

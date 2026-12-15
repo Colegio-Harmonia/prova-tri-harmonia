@@ -25,7 +25,7 @@ import { downloadSheetAssignments } from './downloadSheetAssignments'
 import { canFinalizeOwnActivity, canMarkOwnActivityApplied, canMarkOwnActivityPrinted, usesPrintedAnswerSheets } from '@/lib/exams/activityWorkflow'
 import { questionImageUrl } from '@/lib/images/questionImageUrl'
 import type { IllustrationAnalysis, IllustrationRecommendation } from '@/lib/illustrations/recommendations'
-import { diagnosticsForQuestion, humanReviewDiagnostics } from '@/lib/exams/qualityDiagnostics'
+import { diagnosticsForQuestion, humanReviewDiagnostics } from '@/lib/exams/qualityDiagnosticsReview'
 
 
 function SupportText({ text }: { text: string }) {

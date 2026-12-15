@@ -3,16 +3,18 @@
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { createColumnHelper } from '@tanstack/react-table'
-import { DataTable, type DataTableFeatures } from '@/components/ui/data-table'
 import type { SemanticOrganizationView } from '@/components/reports/SemanticOrganizationCard'
-import { BLOOM_LABELS, BLOOM_ORDER, CONFIDENCE_LABELS, DOK_LABELS, DOK_ORDER, StatTile } from './reportPrimitives'
+import { BLOOM_LABELS, BLOOM_ORDER, CONFIDENCE_LABELS, DOK_LABELS, DOK_ORDER, formatPercent, segmentLabel, StatTile, toPercent } from './reportPrimitives'
+import type { ClassroomRow, ManagementRow } from './PerformanceTable'
 import type { BloomDokMatrixData } from './BloomDokMatrix'
 import type { SoloDashboardData } from './SoloDashboard'
 
 const SemanticOrganizationCard = lazy(() => import('@/components/reports/SemanticOrganizationCard'))
 // Matriz Bloom × DOK e painel SOLO só aparecem na visão Bloom: carregados sob demanda para manter o bundle de /desempenho dentro do orçamento.
 const BloomLowerPanels = lazy(() => import('./BloomLowerPanels'))
+// Tabelas (TanStack) das visões Turma, Coordenação e Escola: fora do carregamento inicial.
+const PerformanceTable = lazy(() => import('./PerformanceTable'))
+const tableFallback = <p role="status" className="mt-4 text-sm text-content-secondary">Carregando tabela…</p>
 
 type GroupStats = Record<string, { avg: number | null; count: number }>
 type BloomStats = {
@@ -122,8 +124,6 @@ type Performance = {
   semanticOrganization: SemanticOrganization | null
 }
 type SemanticOrganization = SemanticOrganizationView
-type ManagementRow = { key: string; segment: string; gradeYear: number | null; subject: string | null; average: number | null; uniqueStudents: number; uniqueExams: number; registeredExams: number; pendingExams: number; pendingCorrections: number; reviewedCorrections: number; evaluatedCorrections: number; incompleteCorrections: number }
-type ClassroomRow = { id: string; studentId: string | null; studentName: string; average: number | null; priority: string; assessments: number; evaluatedItems: number }
 type Intervention = { id: number; segment: string; gradeYear: number; subject: string; academicYear: number | null; action: string; ownerName: string; dueDate: string | null; status: 'planejada' | 'em_andamento' | 'concluida' }
 type UserOption = { id: number; name: string }
 type FilterRow = { examId: number; segment: string; gradeYear: number; subject: string; academicYear: number; bimester: number | null; classroomCourseId: string | null; assignedTo: number | null }
@@ -161,57 +161,6 @@ const VIEW_LABELS: Record<ReportView, string> = {
   bncc: 'Análise BNCC',
   perfis: 'Perfis cognitivos',
 }
-
-function toPercent(score: number | null) {
-  return score === null ? null : Math.round(score * 10)
-}
-
-function formatPercent(score: number | null) {
-  const percent = toPercent(score)
-  return percent === null ? '—' : `${percent}%`
-}
-
-function segmentLabel(segment: string) {
-  if (segment === 'ensino-medio') return 'Ensino Médio'
-  if (segment === 'anos-finais') return 'Anos Finais'
-  return 'Anos Iniciais'
-}
-
-const classroomColumnHelper = createColumnHelper<DataTableFeatures, ClassroomRow>()
-const classroomColumns = [
-  classroomColumnHelper.accessor('studentName', { header: 'Aluno' }),
-  classroomColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  classroomColumnHelper.accessor('priority', { header: 'Prioridade' }),
-  classroomColumnHelper.accessor('assessments', { header: 'Avaliações' }),
-  classroomColumnHelper.accessor('evaluatedItems', { header: 'Itens avaliados' }),
-  classroomColumnHelper.display({ id: 'report', header: 'Relatório', enableSorting: false, cell: ({ row }) => <Link href={`/desempenho/relatorio?${row.original.studentId ? `studentId=${encodeURIComponent(row.original.studentId)}&` : ''}aluno=${encodeURIComponent(row.original.studentName)}`} className="inline-flex min-h-8 items-center rounded border border-border px-2 text-xs font-medium text-content-primary hover:bg-surface-subtle">Abrir</Link> }),
-]
-
-const managementColumnHelper = createColumnHelper<DataTableFeatures, ManagementRow>()
-const coordinationColumns = [
-  managementColumnHelper.accessor('segment', { header: 'Segmento', cell: ({ getValue }) => segmentLabel(getValue()) }),
-  managementColumnHelper.accessor('gradeYear', { header: 'Série', cell: ({ getValue }) => getValue() ? `${getValue()}º ano` : '—' }),
-  managementColumnHelper.accessor('subject', { header: 'Disciplina', cell: ({ getValue }) => getValue() ?? '—' }),
-  managementColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  managementColumnHelper.accessor('uniqueStudents', { header: 'Alunos' }),
-  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações revisadas' }),
-  managementColumnHelper.accessor('pendingExams', { header: 'Avaliações aguardando revisão' }),
-  managementColumnHelper.accessor('pendingCorrections', { header: 'Participações aguardando revisão' }),
-  managementColumnHelper.accessor('evaluatedCorrections', { header: 'Participações avaliadas' }),
-  managementColumnHelper.accessor('incompleteCorrections', { header: 'Incompletas' }),
-]
-
-const schoolColumns = [
-  managementColumnHelper.accessor('segment', { header: 'Segmento', cell: ({ getValue }) => segmentLabel(getValue()) }),
-  managementColumnHelper.accessor('average', { header: 'Desempenho', cell: ({ getValue }) => formatPercent(getValue()) }),
-  managementColumnHelper.accessor('uniqueStudents', { header: 'Alunos com evidência' }),
-  managementColumnHelper.accessor('uniqueExams', { header: 'Avaliações revisadas' }),
-  managementColumnHelper.accessor('pendingExams', { header: 'Avaliações aguardando revisão' }),
-  managementColumnHelper.accessor('pendingCorrections', { header: 'Participações aguardando revisão' }),
-  managementColumnHelper.accessor('reviewedCorrections', { header: 'Participações revisadas' }),
-  managementColumnHelper.accessor('evaluatedCorrections', { header: 'Participações avaliadas' }),
-  managementColumnHelper.accessor('incompleteCorrections', { header: 'Incompletas' }),
-]
 
 function statusBadgeClass(status: BnccStatus) {
   if (status === 'dominio') return 'bg-status-success-surface text-status-success-content'
@@ -897,7 +846,7 @@ function ClassroomView({ data }: { data: Performance }) {
       <div className="rounded border border-border bg-surface p-4">
         <h2 className="font-semibold text-content-primary">Matriz aluno × habilidade prioritária</h2>
         <p className="mt-1 text-xs text-content-muted">Mostra a prioridade BNCC mais urgente de cada aluno. Abra o relatório para ver as evidências e a trajetória.</p>
-        <DataTable className="mt-4" columns={classroomColumns} data={rows} searchableColumnId="studentName" searchPlaceholder="Filtrar alunos..." />
+        <Suspense fallback={tableFallback}><PerformanceTable kind="turma" rows={rows} /></Suspense>
       </div>
     </div>
   )
@@ -961,7 +910,7 @@ function CoordinationView({ data, academicYear, currentYear }: { data: Performan
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Comparação pedagógica por segmento, série e disciplina</h2>
       <p className="mt-1 text-xs text-content-muted">Cada linha explicita alunos, avaliações e participações do recorte. Use a comparação para localizar apoio pedagógico; ela não mede qualidade docente.</p>
-      <DataTable className="mt-4" columns={coordinationColumns} data={data.management.coordinationGroups} searchableColumnId="subject" searchPlaceholder="Filtrar por disciplina..." />
+      <Suspense fallback={tableFallback}><PerformanceTable kind="coordenacao" rows={data.management.coordinationGroups} /></Suspense>
     </div>
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Encaminhamentos sugeridos</h2>
@@ -987,7 +936,7 @@ function SchoolView({ data }: { data: Performance }) {
     <div className="rounded border border-border bg-surface p-4">
       <h2 className="font-semibold text-content-primary">Síntese institucional por segmento</h2>
       <p className="mt-1 text-xs text-content-muted">Desempenho descritivo acompanhado dos denominadores. Diferenças entre segmentos podem refletir avaliações e coberturas distintas.</p>
-      <DataTable className="mt-4" columns={schoolColumns} data={data.management.schoolSegments} searchableColumnId="segment" searchPlaceholder="Filtrar por segmento..." />
+      <Suspense fallback={tableFallback}><PerformanceTable kind="escola" rows={data.management.schoolSegments} /></Suspense>
     </div>
   </div>
 }
