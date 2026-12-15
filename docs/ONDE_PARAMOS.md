@@ -99,18 +99,16 @@ arquivados nem ocultados** junto com a prova. Regras em
   mantidos; o aviso da última ação do painel some quando a lista muda), e 4
   testes em `ArchivedPageContent.test.tsx`.
 - **Ciclo 8 (15/12/2026): limpeza de sobras na pasta principal.** Foram para a
-  Lixeira do Mac (recuperáveis até esvaziar): `node_modules` e `.next` de
-  `.prod-reporting-candidate/` (2,9 GB; se refazem com instalação e build),
+  Lixeira do Mac (recuperáveis até esvaziar) a pasta `.prod-reporting-candidate/`
+  inteira (3 GB, quase tudo `node_modules` e `.next`),
   `src/app/(app)/dashboard/EnemDashboard.tsx.bak` (versão anterior ao primeiro
   commit) e `tsconfig.json.bak` (cópia idêntica no git). Nada rastreado mudou;
-  as 76 mudanças da outra sessão na pasta principal ficaram intactas.
-  **Pendente de decisão:** o restante de `.prod-reporting-candidate/` (7 MB) tem
-  13 arquivos sem cópia em branch, tag ou GitHub — versões de 24/11 de
-  `performance/route.ts` e `DesempenhoPanel.tsx` (a mudança delas entrou no
-  `main` em `a3c07ae`, com outro texto) e 11 scripts temporários
-  (`scripts/_tmp-*`, `test_ocr_run.ts`). Só estão no git por checkpoints
-  automáticos de outra ferramenta (`refs/codex/turn-diffs/...`), que não
-  contam como cópia segura.
+  as mudanças da outra sessão na pasta principal ficaram intactas. A pasta
+  candidata tinha 13 arquivos sem cópia em branch, tag ou GitHub — versões de
+  24/11 de `performance/route.ts` e `DesempenhoPanel.tsx` (a mudança delas
+  entrou no `main` em `a3c07ae`, com outro texto) e 11 scripts temporários
+  (`scripts/_tmp-*`, `test_ocr_run.ts`); o usuário decidiu mandá-los à Lixeira
+  junto (`~/.Trash/prova-tri-prod-reporting-candidate-ciclo8`).
 
 ## Redação manuscrita — 14/12/2026
 
