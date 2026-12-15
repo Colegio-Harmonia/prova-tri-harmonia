@@ -12,12 +12,26 @@ export const CURRENT_ACADEMIC_YEAR_KEY = 'current_academic_year'
 
 export type CurrentAcademicYear = { year: number; configured: boolean }
 
+type Executor = Pick<typeof db, 'query' | 'insert'>
+
 /** Ano vigente e se ele foi definido pela coordenação (ou é o do relógio). */
-export async function readCurrentAcademicYear(): Promise<CurrentAcademicYear> {
-  const setting = await db.query.applicationSettings.findFirst({ where: eq(applicationSettings.key, CURRENT_ACADEMIC_YEAR_KEY) })
+export async function readCurrentAcademicYear(executor: Pick<typeof db, 'query'> = db): Promise<CurrentAcademicYear> {
+  const setting = await executor.query.applicationSettings.findFirst({ where: eq(applicationSettings.key, CURRENT_ACADEMIC_YEAR_KEY) })
   const saved = Number(setting?.value)
   if (setting && Number.isInteger(saved)) return { year: saved, configured: true }
   return { year: clockAcademicYear(), configured: false }
+}
+
+/**
+ * Grava o ano vigente dentro de uma transação já aberta e devolve o anterior.
+ * A auditoria fica com quem chama: o encerramento do ano registra um evento só.
+ */
+export async function writeCurrentAcademicYear(executor: Executor, year: number, actorId: number): Promise<CurrentAcademicYear> {
+  const previous = await readCurrentAcademicYear(executor)
+  const value = String(year)
+  await executor.insert(applicationSettings).values({ key: CURRENT_ACADEMIC_YEAR_KEY, value, updatedBy: actorId })
+    .onConflictDoUpdate({ target: applicationSettings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } })
+  return previous
 }
 
 export async function getCurrentAcademicYear(): Promise<number> {
@@ -27,14 +41,11 @@ export async function getCurrentAcademicYear(): Promise<number> {
 export async function saveCurrentAcademicYear(input: number, actorId: number): Promise<number> {
   const year = currentAcademicYearSchema().parse(input)
   await db.transaction(async (tx) => {
-    const previous = await tx.query.applicationSettings.findFirst({ where: eq(applicationSettings.key, CURRENT_ACADEMIC_YEAR_KEY) })
-    const value = String(year)
-    await tx.insert(applicationSettings).values({ key: CURRENT_ACADEMIC_YEAR_KEY, value, updatedBy: actorId })
-      .onConflictDoUpdate({ target: applicationSettings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } })
+    const previous = await writeCurrentAcademicYear(tx, year, actorId)
     await tx.insert(administrativeAudit).values({
       actorId,
       action: 'current_academic_year_updated',
-      previousValue: { year: previous ? Number(previous.value) : null, configured: Boolean(previous) },
+      previousValue: { year: previous.configured ? previous.year : null, configured: previous.configured },
       nextValue: { year },
     })
   })

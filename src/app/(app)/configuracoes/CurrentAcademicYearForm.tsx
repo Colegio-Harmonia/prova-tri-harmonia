@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { apiRequest } from '@/lib/api/client'
+import { announceAcademicYearChange, onAcademicYearChange } from '@/lib/settings/academicYearEvents'
 
 type Props = { initialYear: number; configured: boolean; allowedYears: number[] }
 
@@ -15,6 +16,16 @@ export default function CurrentAcademicYearForm({ initialYear, configured: initi
   const [error, setError] = useState('')
   const options = [...new Set([...allowedYears, savedYear])].sort((a, b) => a - b)
   const unchanged = configured && year === savedYear
+
+  // Encerrar ou reabrir o ano no cartão ao lado troca o ano vigente: acompanha.
+  useEffect(() => onAcademicYearChange((change) => {
+    if (change.source === 'formulario') return
+    setSavedYear(change.year)
+    setYear(change.year)
+    setConfigured(true)
+    setClosedYear(null)
+    setError('')
+  }), [])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -29,6 +40,7 @@ export default function CurrentAcademicYearForm({ initialYear, configured: initi
       setSavedYear(data.year)
       setYear(data.year)
       setConfigured(true)
+      announceAcademicYearChange({ year: data.year, source: 'formulario' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível salvar o ano letivo.')
     } finally { setSaving(false) }

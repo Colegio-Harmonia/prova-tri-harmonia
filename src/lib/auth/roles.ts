@@ -16,3 +16,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 export function isStaffSuperuser(role: string): boolean {
   return role === 'coordenacao' || role === 'direcao'
 }
+
+// Só a Direção encerra (e reabre) o ano letivo: arquiva o ano inteiro e troca
+// o ano vigente de uma vez. A Coordenação continua com o resto do sistema.
+export function isDirection(role: string): boolean {
+  return role === 'direcao'
+}

@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm'
+import { redirect } from 'next/navigation'
 import { auth } from '@/auth/auth'
 import { db } from '@/db/client'
 import { users } from '@/db/schema'
@@ -8,6 +9,7 @@ import ArchivedPageContent from './ArchivedPageContent'
 
 export default async function ArquivadasPage() {
   const session = await auth()
+  if (!session?.user) redirect('/login')
   const currentUser = session?.user?.email
     ? await db.query.users.findFirst({ where: eq(users.email, session.user.email), columns: { id: true, role: true } })
     : null

@@ -16,6 +16,7 @@ export const config = {
     '/turmas/:path*',
     '/usuarios/:path*',
     '/desempenho/:path*',
+    '/arquivadas/:path*',
     '/api/exams/:path*',
     '/api/curriculum/:path*',
     '/api/users/:path*',

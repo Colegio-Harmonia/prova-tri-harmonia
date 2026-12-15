@@ -47,8 +47,31 @@ a usar `new Date().getFullYear()` em `src/`.
 
 ## Encerrar o ano
 
+**Direção (15/12/2026): Configurações › Encerrar o ano letivo.** Um passo só,
+numa transação: as provas, atividades e reforços do ano vigente vão para
+Arquivadas (inclusive os que ainda têm correção em andamento, que ficam só
+para leitura) e o ano seguinte vira o vigente. Ficam de fora as provas de
+recuperação de lotes ainda não arquivados. A prévia mostra os números antes;
+a confirmação é digitada (`ENCERRAR 2026`). Registra `academic_year_closed`
+em `administrative_audit`. "Reabrir 2026" volta o ano vigente e devolve só as
+provas do lote (`academic_year_reopened`); as arquivadas uma a uma continuam
+arquivadas. Só a Direção vê o cartão; a API recusa os demais (403). Os
+resultados dos alunos não mudam. Código em
+`src/lib/exams/academicYearClosing.ts` e
+`src/app/api/admin/academic-year-closing/route.ts`.
+
+Só dá para encerrar o ano vigente e, pela regra dos anos aceitos acima, só a
+partir de 1º de janeiro do próprio ano (2026 pode ser encerrado desde
+01/01/2026; 2027, só a partir de 01/01/2027).
+
+O caminho em dois passos continua disponível para Coordenação e Direção:
+
 1. Em Configurações, trocar o ano vigente para o próximo (ex.: 2027). A tela
    mostra o atalho para arquivar o ano encerrado; nada é arquivado sozinho.
 2. Em Arquivadas › Arquivar um ano letivo, arquivar 2026 (ver
-   `ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`). Os resultados dos alunos nunca são
+   `ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`). Esse caminho deixa de fora também
+   as provas com correção em andamento. Os resultados dos alunos nunca são
    arquivados.
+
+Depois de encerrar, quando os lotes de recuperação forem arquivados, rodar
+Arquivadas › Arquivar um ano letivo de novo tira essas provas da visão ativa.

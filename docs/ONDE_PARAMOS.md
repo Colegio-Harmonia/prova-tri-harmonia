@@ -2,8 +2,44 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (branch `feat/arquivamento-ano-letivo`, não publicado). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 15/12/2026 — botão "Encerrar o ano letivo" só da Direção, `/arquivadas` exige login e registro da publicação do arquivamento (branch `feat/encerrar-ano-letivo`, não publicado). Anterior: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (PR #84, **publicado em 15/12/2026**). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
+
+## Encerrar o ano letivo (Direção) — 15/12/2026
+
+Pedido do usuário depois da publicação: um botão só para a Direção encerrar o
+ano de uma vez. Regras em [`ANO_LETIVO_VIGENTE.md`](ANO_LETIVO_VIGENTE.md).
+
+- **Configurações › Encerrar o ano letivo** (só Direção; a Coordenação não vê o
+  cartão e a API responde 403). Numa transação: arquiva provas, atividades e
+  reforços do ano vigente, inclusive os com correção em andamento, e grava o
+  ano seguinte como vigente. Recuperação de lote não arquivado fica ativa.
+  Prévia com os números, confirmação `ENCERRAR 2026`, auditoria
+  `academic_year_closed`. "Reabrir 2026" desfaz (`academic_year_reopened`).
+  Sem migration.
+- **`/arquivadas` exige login** (estava fora do middleware; abria a casca da
+  página sem dados). Entrou nas duas listas e o teste de rotas cobre.
+- **Workers da recuperação continuam na imagem antiga, de propósito**: eles
+  não usam o diagnóstico nem as listas de provas, então o encerramento não
+  depende deles. Trocar hoje tiraria de produção código que nunca entrou no
+  `main` (ex.: redução para A–D no `recovery-aee`). Reconciliar esse código
+  com o `main` é trabalho à parte.
+- Testes: 8 de integração com Postgres real (prévia, permissões, falha no meio
+  sem efeito, encerrar com resultados idênticos, bloqueio de 2027, reabrir) e
+  4 da tela; checado que cada um falha sem a regra que protege (17 mutações).
+  Conferido também no navegador, com o app compilado sobre um banco com a
+  estrutura de produção (bootstrap + 0056 a 0072) e dados fictícios: prévia,
+  botão travado com confirmação errada, encerrar, lote em Arquivadas,
+  Desempenho de 2026 igual, reabrir, auditoria em Usuários e, como
+  Coordenação, sem cartão e 403 na API.
+  O teste de tela usa o ambiente `jsdom` do vitest: montado à mão, o React
+  carrega sem janela e ignora a digitação. O teste de Arquivadas
+  (`ArchivedPageContent.test.tsx`) monta à mão e por isso não confere a
+  confirmação digitada; a API confere.
+- **Publicação do arquivamento (PR #84) registrada** em
+  [`deployment.md`](deployment.md): backup, migrations 0071/0072, imagem
+  `prova-tri:arquivamento-023186c` em `web`, `worker`, `scan-worker` e
+  `ocr-worker`, rollback no servidor.
 
 ## Arquivamento do ano letivo; resultados nunca arquivam — 14/12/2026
 
@@ -13,8 +49,7 @@ arquivados nem ocultados** junto com a prova. Regras em
 [`ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md`](ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md).
 
 - **Migration `0071_exam_archive_metadata.sql`** (aditiva: `archived_by`,
-  `archive_reason` em `generated_exams`). **Não aplicada em nenhum banco.**
-  Aplicar antes de publicar este código.
+  `archive_reason` em `generated_exams`). Aplicada em produção em 15/12/2026.
 - **Arquivadas › Arquivar um ano letivo** (só Coordenação/Direção): prévia,
   confirmação digitada (`ARQUIVAR 2026`), auditoria em `administrative_audit`
   e "Desfazer" que devolve só o lote do ano. Fica de fora quem ainda tem
@@ -61,7 +96,8 @@ arquivados nem ocultados** junto com a prova. Regras em
   provas por ano. Nota oficial (TRI ou percentual, como gravada) no Histórico
   e na aba Avaliações. Arquivadas ganhou abas por tipo; recuperação arquivada
   fica só para consulta (a API recusa restaurar). **Migration
-  `0072_exam_corrections_student_idx.sql`** (aditiva, só índice), não aplicada.
+  `0072_exam_corrections_student_idx.sql`** (aditiva, só índice), aplicada em
+  produção em 15/12/2026.
 - **Orçamento de tamanho:** `test:performance-budget` parava na primeira rota
   acima do limite e escondia as demais; agora mede todas antes de falhar.
   No `main` (99b2072) já estavam acima `/desempenho` (133,5 KiB), o relatório

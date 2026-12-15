@@ -15,6 +15,7 @@ const PROTECTED_PATHS = [
   '/turmas',
   '/usuarios',
   '/desempenho',
+  '/arquivadas',
   '/api/exams',
   '/api/curriculum',
   '/api/users',

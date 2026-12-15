@@ -23,4 +23,10 @@ describe('rotas protegidas', () => {
   it('inclui a recuperação (tela e API)', () => {
     expect(protectedPaths).toEqual(expect.arrayContaining(['/recuperacao', '/api/recovery']))
   })
+
+  // Em 15/12/2026, /arquivadas abria para quem não tinha entrado (só a casca,
+  // sem dados). A página agora exige login nas duas listas.
+  it('inclui Arquivadas', () => {
+    expect(protectedPaths).toContain('/arquivadas')
+  })
 })
