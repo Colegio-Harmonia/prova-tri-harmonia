@@ -2,7 +2,7 @@
 
 > Documento vivo. **Toda sessão (humana, Claude, Codex/GPT) que terminar um
 > bloco de trabalho atualiza este arquivo no mesmo PR do código.**
-> Última atualização: 15/12/2026 — botão "Encerrar o ano letivo" só da Direção e `/arquivadas` exige login (PR #85, merge `a982ad3`, **publicado em 15/12/2026**, só o `web`). O botão ainda não foi apertado: 2026 segue vigente (sem valor gravado). Anterior: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (PR #84, **publicado em 15/12/2026**). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
+> Última atualização: 16/12/2026 — **2026 encerrado pela Direção em 16/12/2026, 10h18**: 2027 é o ano letivo vigente, 434 itens de 2026 em Arquivadas, 422 provas de recuperação de lotes abertos seguem ativas. Anterior: 15/12/2026 — botão "Encerrar o ano letivo" só da Direção e `/arquivadas` exige login (PR #85, merge `a982ad3`, **publicado em 15/12/2026**, só o `web`). Anterior: 15/12/2026 — arquivamento do ano letivo com resultados permanentes, atividade impressa na teia, histórico do aluno, Revisar/Desempenho dentro do orçamento de tamanho, verificação do GitHub verde de novo, teste local com dados fictícios e limpeza de sobras (PR #84, **publicado em 15/12/2026**). Anterior: 14/12/2026 — redação manuscrita (proposta, scan, correção, devolutiva e Classroom), PR para o main. Anterior: 18/11/2026 — prova de recuperação individualizada. Anterior: 13/11/2026 — negrito Markdown na Prova Adaptada; antes, produção regularizada com o main e publicada pelo script oficial. Anterior: 10/11/2026 — recuperação do versionamento; detalhes em
 > [`RECUPERACAO_VERSIONAMENTO.md`](RECUPERACAO_VERSIONAMENTO.md).
 
 ## Encerrar o ano letivo (Direção) — 15/12/2026
@@ -11,9 +11,24 @@ Pedido do usuário depois da publicação: um botão só para a Direção encerr
 ano de uma vez. Regras em [`ANO_LETIVO_VIGENTE.md`](ANO_LETIVO_VIGENTE.md).
 **Publicado em 15/12/2026 por volta das 14h05** (PR #85, merge `a982ad3`,
 imagem `prova-tri:encerrar-ano-03c0377` só no `web`); detalhes e rollback em
-[`deployment.md`](deployment.md). Quem aperta o botão é a Direção; até lá o
-ano vigente segue sem valor gravado (vale o calendário, que vira à meia-noite
-de 1º/1 no horário de Brasília).
+[`deployment.md`](deployment.md).
+
+**Encerrado em 16/12/2026 às 10h18** (Brasília) por Eduardo (Direção),
+auditoria `administrative_audit` #108: 2027 gravado como vigente; 434 itens
+de 2026 em Arquivadas pelo lote (332 provas, 72 atividades, 30 reforços
+ENEM), 39 deles com correção em andamento; 422 provas de recuperação de 185
+lotes não arquivados seguem ativas. Correções iguais antes e depois (6.346).
+Sobra ativo 1 reforço ENEM de 2025, fora do encerramento. "Reabrir 2026" em
+Configurações desfaz.
+
+⚠️ **Achado depois do encerramento (16/12):** não existe tela para arquivar um
+lote de recuperação (`recovery_rounds.archived_at` só foi preenchido à mão, no
+lote #30 em 01/12). O texto do cartão e de `ANO_LETIVO_VIGENTE.md` que manda
+"arquivar os lotes na Recuperação" aponta para algo que não existe. Estado da
+recuperação de 2026 em 16/12: 63 lotes abertos (quase todos sem prova), 125
+correções pendentes nos lotes impressos/aprovados/em aprovação, 24 lotes
+aprovados com tudo corrigido. Decidir com o usuário se a recuperação de 2026
+terminou antes de construir o arquivamento dos lotes.
 
 - **Configurações › Encerrar o ano letivo** (só Direção; a Coordenação não vê o
   cartão e a API responde 403). Numa transação: arquiva provas, atividades e
