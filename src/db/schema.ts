@@ -218,8 +218,10 @@ export type ScoringMethod = (typeof SCORING_METHODS)[number]
 // todos os relatórios. Ver docs/ARQUIVAMENTO_INDIVIDUAL_DE_PROVAS.md.
 // - manual: botão Arquivar de uma prova;
 // - encerramento_ano_letivo: arquivamento em lote de um ano letivo;
-// - recuperacao_substituida: prova de recuperação trocada ou de aluno removido.
-export const EXAM_ARCHIVE_REASONS = ['manual', 'encerramento_ano_letivo', 'recuperacao_substituida'] as const
+// - recuperacao_substituida: prova de recuperação trocada ou de aluno removido;
+// - encerramento_recuperacao: recuperação de um ano encerrado, arquivada de uma
+//   vez pela Direção (src/lib/exams/recoveryYearArchive.ts). Sem CHECK no banco.
+export const EXAM_ARCHIVE_REASONS = ['manual', 'encerramento_ano_letivo', 'recuperacao_substituida', 'encerramento_recuperacao'] as const
 export type ExamArchiveReason = (typeof EXAM_ARCHIVE_REASONS)[number]
 
 export const generatedExams = pgTable('generated_exams', {

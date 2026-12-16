@@ -2,12 +2,15 @@
 
 // Encerrar o ano letivo (só Direção): arquiva as provas do ano vigente e grava
 // o ano seguinte como vigente, num passo só. Os resultados dos alunos não mudam.
+// Depois, quando a recuperação do ano encerrado termina, o mesmo cartão arquiva
+// os lotes e as provas de recuperação de uma vez (e desfaz).
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '@/lib/api/client'
 import type { AcademicYearClosingState } from '@/lib/exams/academicYearClosing'
+import { sameConfirmation } from '@/lib/exams/recoveryConfirmation'
 import { announceAcademicYearChange, onAcademicYearChange } from '@/lib/settings/academicYearEvents'
 
 const KIND_LABELS: Record<string, [string, string]> = { prova: ['prova', 'provas'], atividade: ['atividade', 'atividades'], reforco_enem: ['reforço ENEM', 'reforços ENEM'], recuperacao: ['prova de recuperação', 'provas de recuperação'] }
@@ -25,6 +28,7 @@ export default function AcademicYearClosingCard() {
   const router = useRouter()
   const [state, setState] = useState<AcademicYearClosingState | null>(null)
   const [confirmation, setConfirmation] = useState('')
+  const [recoveryConfirmation, setRecoveryConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -53,7 +57,7 @@ export default function AcademicYearClosingCard() {
     setError('')
     setNotice('')
     try {
-      const data = await apiRequest<{ result: { academicYear: number; currentAcademicYear: number; archived?: number; restored?: number } }>(ENDPOINT, {
+      const data = await apiRequest<{ result: { academicYear: number; currentAcademicYear: number; archived?: number; restored?: number; rounds?: number; exams?: number } }>(ENDPOINT, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
       return data.result
@@ -61,6 +65,7 @@ export default function AcademicYearClosingCard() {
       setError(err instanceof Error ? err.message : 'Não foi possível concluir. Nada foi alterado.')
       // A prévia pode estar velha (ano trocado em outra aba): mostra o estado atual.
       setConfirmation('')
+      setRecoveryConfirmation('')
       await load()
       return null
     } finally {
@@ -94,7 +99,31 @@ export default function AcademicYearClosingCard() {
     router.refresh()
   }
 
+  async function archiveRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!state?.recovery) return
+    const result = await send({ action: 'arquivar_recuperacao', academicYear: state.recovery.academicYear, confirmation: recoveryConfirmation })
+    if (!result) return
+    setRecoveryConfirmation('')
+    setNotice(`Recuperação de ${result.academicYear} arquivada: ${count(result.rounds ?? 0, ['lote', 'lotes'])} e ${count(result.exams ?? 0, ['prova', 'provas'])} saíram da visão ativa. As notas continuam no histórico dos alunos e no boletim do Hub.`)
+    await load()
+    router.refresh()
+  }
+
+  async function restoreRecovery() {
+    if (!state?.recovery?.archived) return
+    const year = state.recovery.academicYear
+    if (!window.confirm(`Desarquivar a recuperação de ${year}? Os lotes e as provas arquivados por este botão voltam à visão ativa.`)) return
+    const result = await send({ action: 'desarquivar_recuperacao', academicYear: year })
+    if (!result) return
+    setNotice(`Recuperação de ${result.academicYear} desarquivada: ${count(result.rounds ?? 0, ['lote', 'lotes'])} e ${count(result.exams ?? 0, ['prova', 'provas'])} voltaram à visão ativa.`)
+    await load()
+    router.refresh()
+  }
+
   const closing = state?.closing
+  const recovery = state?.recovery ?? null
+  const recoveryRounds = recovery ? Object.entries(recovery.roundsByStatus).filter(([, total]) => total > 0) : []
   const kinds = closing ? Object.entries(closing.byKind).filter(([, count]) => (count ?? 0) > 0) : []
   const rounds = closing ? Object.entries(closing.activeRecovery.roundsByStatus).filter(([, count]) => count > 0) : []
 
@@ -135,8 +164,8 @@ export default function AcademicYearClosingCard() {
             <p className="rounded bg-status-warning-surface px-3 py-2 text-status-warning-content">
               Ficam de fora {count(closing.activeRecovery.exams, ['prova de recuperação', 'provas de recuperação'])}, de {count(closing.activeRecovery.rounds, ['lote ainda não arquivado', 'lotes ainda não arquivados'])}
               {rounds.length > 0 && <> ({rounds.map(([status, total]) => count(total, ROUND_STATUS_LABELS[status] ?? [status, status])).join(', ')})</>}.
-              Elas continuam ativas até os lotes serem arquivados na <Link href="/recuperacao" className="font-semibold underline">Recuperação</Link>;
-              depois, Arquivadas › Arquivar um ano letivo tira essas provas da visão ativa.
+              Elas continuam ativas na <Link href="/recuperacao" className="font-semibold underline">Recuperação</Link> para terminar a correção.
+              Quando a recuperação acabar, este cartão oferece arquivar a recuperação de {closing.academicYear} de uma vez.
             </p>
           )}
           <p className="text-content-secondary">
@@ -168,6 +197,51 @@ export default function AcademicYearClosingCard() {
           </span>
           {!state.reopen.blockedReason && (
             <button type="button" onClick={() => void reopen()} disabled={busy} className={buttonClass}>Reabrir {state.reopen.academicYear}</button>
+          )}
+        </div>
+      )}
+
+      {recovery && (
+        <div className="mt-5 space-y-3 border-t border-border pt-4 text-sm text-content-primary">
+          <h3 className="font-semibold">Recuperação de {recovery.academicYear}</h3>
+          {recovery.rounds > 0 && <>
+            <p>
+              {recovery.rounds === 1 ? '1 lote de recuperação continua ativo' : `${number(recovery.rounds)} lotes de recuperação continuam ativos`}
+              {recoveryRounds.length > 0 && <> ({recoveryRounds.map(([status, total]) => count(total, ROUND_STATUS_LABELS[status] ?? [status, status])).join(', ')})</>},
+              com {count(recovery.exams, ['prova', 'provas'])}. Arquivar tira os lotes da tela de Recuperação e manda as provas para Arquivadas, só para consulta.
+            </p>
+            {recovery.pendingCorrections > 0 && (
+              <p className="rounded bg-status-warning-surface px-3 py-2 text-status-warning-content">
+                {count(recovery.pendingCorrections, ['correção pendente', 'correções pendentes'])} de alunos presentes {recovery.pendingCorrections === 1 ? 'fica' : 'ficam'} como {recovery.pendingCorrections === 1 ? 'está' : 'estão'}, sem nota. Dá para desarquivar depois, se precisar corrigir.
+              </p>
+            )}
+            <p className="text-content-secondary">
+              Nenhum resultado muda: as notas de recuperação já corrigidas continuam no histórico dos alunos, nos relatórios e no boletim do Hub.
+            </p>
+            {recovery.blockedReason
+              ? <p className="rounded bg-status-info-surface px-3 py-2 text-status-info-content">{recovery.blockedReason}</p>
+              : (
+                <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => void archiveRecovery(event)}>
+                  <label className="text-sm text-content-secondary">
+                    <span className="block">Para confirmar, digite <strong className="text-content-primary">{recovery.confirmationText}</strong></span>
+                    <input value={recoveryConfirmation} onChange={(event) => setRecoveryConfirmation(event.target.value)} autoComplete="off" disabled={busy}
+                      aria-label={`Confirmação: ${recovery.confirmationText}`}
+                      className="mt-1 min-h-11 w-72 rounded-md border border-border bg-canvas px-3 text-content-primary" />
+                  </label>
+                  <button type="submit" disabled={busy || !sameConfirmation(recoveryConfirmation, recovery.confirmationText)} className={primaryButtonClass}>
+                    {busy ? 'Arquivando…' : `Arquivar a recuperação de ${recovery.academicYear}`}
+                  </button>
+                </form>
+              )}
+          </>}
+          {recovery.archived && (
+            <div className="flex flex-wrap items-center gap-3 text-content-secondary">
+              <span>
+                A recuperação de {recovery.academicYear} foi arquivada em {date(recovery.archived.archivedAt)}{recovery.archived.archivedBy ? ` por ${recovery.archived.archivedBy}` : ''}
+                {' '}({count(recovery.archived.rounds, ['lote', 'lotes'])}, {count(recovery.archived.exams, ['prova', 'provas'])}).
+              </span>
+              <button type="button" onClick={() => void restoreRecovery()} disabled={busy} className={buttonClass}>Desarquivar a recuperação de {recovery.academicYear}</button>
+            </div>
           )}
         </div>
       )}

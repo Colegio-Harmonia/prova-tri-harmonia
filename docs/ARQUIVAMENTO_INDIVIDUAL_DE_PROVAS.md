@@ -104,6 +104,7 @@ Na prática:
 | `manual` | botão Arquivar da prova (`POST /api/exams/:id/archive`) |
 | `encerramento_ano_letivo` | arquivamento em lote do ano letivo |
 | `recuperacao_substituida` | prova de recuperação trocada ou de aluno removido |
+| `encerramento_recuperacao` | recuperação do ano encerrado, arquivada pela Direção (ver `ANO_LETIVO_VIGENTE.md`) |
 | nulo | arquivada antes da 0071 (motivo desconhecido) |
 
 Restaurar uma prova (`DELETE /api/exams/:id/archive`) limpa os três campos.
@@ -111,7 +112,8 @@ Prova de recuperação arquivada não é restaurada por aí (409, desde 14/12/20
 quando a prova de um aluno é trocada, a anterior é arquivada pela própria
 recuperação, e restaurá-la deixaria duas versões ativas. A troca é feita na
 tela da recuperação; o "Desfazer" do lote do ano continua devolvendo as
-recuperações que ele arquivou.
+recuperações que ele arquivou, e "Desarquivar a recuperação" (Configurações,
+só Direção) devolve as que a Direção arquivou com os lotes.
 
 ## Arquivamento em lote do ano letivo
 
@@ -140,7 +142,9 @@ Ficam ativas (prova arquivada não pode mais ser corrigida):
   presente;
 - prova de recuperação cujo lote (`recovery_rounds`) não está arquivado.
 
-Rodar de novo depois que essas terminarem arquiva só o que faltou.
+Rodar de novo depois que essas terminarem arquiva só o que faltou. A
+recuperação de um ano encerrado se arquiva de uma vez em Configurações (só
+Direção), que arquiva os lotes junto com as provas.
 
 ## Tela Arquivadas por tipo (14/12/2026)
 

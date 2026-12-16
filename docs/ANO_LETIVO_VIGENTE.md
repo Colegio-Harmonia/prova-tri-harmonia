@@ -73,5 +73,33 @@ O caminho em dois passos continua disponível para Coordenação e Direção:
    as provas com correção em andamento. Os resultados dos alunos nunca são
    arquivados.
 
-Depois de encerrar, quando os lotes de recuperação forem arquivados, rodar
-Arquivadas › Arquivar um ano letivo de novo tira essas provas da visão ativa.
+## Arquivar a recuperação do ano encerrado
+
+**Direção (16/12/2026): Configurações, no mesmo cartão, bloco "Recuperação de
+2026".** A recuperação costuma terminar depois do encerramento, por isso o
+encerramento a deixa ativa. Quando ela acaba, a Direção arquiva de uma vez,
+numa transação, todos os lotes do ano anterior ao vigente
+(`recovery_rounds.archived_at`) e as provas ativas deles (`archive_reason =
+'encerramento_recuperacao'`). Os lotes somem da tela Recuperação, as provas
+vão para Arquivadas (só leitura) e saem da lista de correção do professor.
+
+- A prévia mostra lotes por situação, provas e correções pendentes de alunos
+  presentes (ficam como estão, sem nota). Confirmação digitada
+  `ARQUIVAR RECUPERAÇÃO 2026` (aceita sem acento).
+- Só ano já encerrado (ano < vigente). Lote com prova sendo gerada (trabalho
+  `pendente`/`gerando`) ou aprovação pendente (`approval_job.state =
+  'pendente'`) bloqueia; trabalho com erro não bloqueia.
+- Nenhum resultado muda. As notas continuam no histórico do aluno, nos
+  relatórios e no boletim do Hub: o envio (`/api/recovery/sync-harmohub`) e a
+  leitura do Hub (`/api/integrations/recovery/...`) não filtram arquivamento.
+- "Desarquivar a recuperação de 2026" devolve exatamente os lotes e provas que
+  o botão arquivou (lidos da auditoria). Lotes arquivados antes por outro
+  caminho e provas trocadas (`recuperacao_substituida`) continuam arquivados.
+- Auditoria `recovery_year_archived` / `recovery_year_restored`. Usa a mesma
+  trava do encerramento, então as duas operações nunca correm juntas.
+- Reabrir o ano não desarquiva a recuperação (motivo próprio), e desarquivar a
+  recuperação não mexe no lote do ano.
+
+Código em `src/lib/exams/recoveryYearArchive.ts` (mesma rota
+`/api/admin/academic-year-closing`, ações `arquivar_recuperacao` e
+`desarquivar_recuperacao`). Sem migration: `archive_reason` é texto sem CHECK.

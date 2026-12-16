@@ -8,7 +8,8 @@
 // ativa. Este módulo não escreve em exam_corrections nem em nenhuma tabela de
 // resultado; notas, notas TRI e histórico dos alunos continuam nos relatórios.
 // Ficam de fora as provas de recuperação de lotes ainda não arquivados: a
-// recuperação segue em andamento e é fechada na própria tela.
+// recuperação costuma terminar depois. Quando ela acaba, a Direção arquiva a
+// recuperação do ano encerrado no mesmo cartão (recoveryYearArchive.ts).
 //
 // Reabrir faz o caminho de volta: o ano encerrado volta a ser o vigente e as
 // provas do lote voltam à visão ativa. As arquivadas à mão continuam arquivadas.
@@ -19,6 +20,7 @@ import { administrativeAudit, curriculumPlans, examCorrections, recoveryRounds, 
 import { currentAcademicYearSchema } from '@/lib/settings/academicYear'
 import { readCurrentAcademicYear, writeCurrentAcademicYear } from '@/lib/settings/academicYearSettings'
 import { AcademicYearArchiveError, archivePlannedExams, planAcademicYearArchive, restoreYearBatch, type AcademicYearArchivePlan } from './academicYearArchive'
+import { recoveryArchiveState, type RecoveryArchiveState } from './recoveryYearArchive'
 
 export const ACADEMIC_YEAR_CLOSED_ACTION = 'academic_year_closed'
 export const ACADEMIC_YEAR_REOPENED_ACTION = 'academic_year_reopened'
@@ -88,6 +90,8 @@ export type AcademicYearClosingState = {
   closing: AcademicYearClosingPreview
   /** O ano encerrado por último pelo botão, se ainda puder ser reaberto. */
   reopen: (LastClosing & { blockedReason: string | null }) | null
+  /** Recuperação do ano anterior ao vigente: arquivar de uma vez, ou desfazer. */
+  recovery: RecoveryArchiveState | null
 }
 
 async function closingPreview(academicYear: number, currentAcademicYear: number, now: Date): Promise<AcademicYearClosingPreview> {
@@ -134,11 +138,15 @@ async function lastClosing(): Promise<LastClosing | null> {
 
 export async function academicYearClosingState(now: Date = new Date()): Promise<AcademicYearClosingState> {
   const current = await readCurrentAcademicYear()
-  const [closing, closed] = await Promise.all([closingPreview(current.year, current.year, now), lastClosing()])
+  const [closing, closed, recovery] = await Promise.all([
+    closingPreview(current.year, current.year, now),
+    lastClosing(),
+    recoveryArchiveState(current.year - 1, current.year),
+  ])
   const reopen = closed && closed.academicYear === current.year - 1
     ? { ...closed, blockedReason: reopenBlockedReason(closed.academicYear, current, now) }
     : null
-  return { currentAcademicYear: current.year, configured: current.configured, closing, reopen }
+  return { currentAcademicYear: current.year, configured: current.configured, closing, reopen, recovery }
 }
 
 export async function closeAcademicYear(academicYear: number, actorId: number, now: Date = new Date()) {

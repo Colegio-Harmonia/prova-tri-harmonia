@@ -17,6 +17,16 @@ let host: HTMLElement
 let current: number
 let posts: unknown[]
 let singular: boolean
+// Recuperação de 2026 (só aparece quando o teste liga).
+let recovery: Record<string, unknown> | null
+let recoveryArchiveFails: boolean
+
+function recoveryState() {
+  return {
+    academicYear: 2026, blockedReason: null, rounds: 185, roundsByStatus: { aberto: 63, impresso: 56 }, exams: 422,
+    pendingCorrections: 125, preservedResults: { corrections: 600, reviewed: 500 }, confirmationText: 'ARQUIVAR RECUPERAÇÃO 2026', archived: null,
+  }
+}
 
 function closingState() {
   const closedLast = current === 2027
@@ -47,6 +57,7 @@ function closingState() {
       confirmationText: `ENCERRAR ${current}`,
     },
     reopen: closedLast ? { academicYear: 2026, closedAt: '2026-12-15T18:00:00.000Z', closedBy: 'Diretora', blockedReason: null } : null,
+    recovery,
   }
 }
 
@@ -61,6 +72,17 @@ function fakeServer(url: string, options?: RequestInit) {
   posts.push(body)
   if (body.action === 'encerrar' && body.academicYear !== current) {
     return Promise.resolve(new Response(JSON.stringify({ error: `Só o ano letivo vigente pode ser encerrado. O vigente é ${current}.` }), { status: 409, headers: { 'Content-Type': 'application/json' } }))
+  }
+  if (body.action === 'arquivar_recuperacao') {
+    if (recoveryArchiveFails) {
+      return Promise.resolve(new Response(JSON.stringify({ error: '1 lote ainda tem prova sendo gerada ou aprovação em andamento. Espere terminar e tente de novo.' }), { status: 409, headers: { 'Content-Type': 'application/json' } }))
+    }
+    recovery = { ...recoveryState(), rounds: 0, roundsByStatus: {}, exams: 0, pendingCorrections: 0, archived: { archivedAt: '2026-12-16T13:00:00.000Z', archivedBy: 'Diretora', rounds: 185, exams: 422 } }
+    return json({ ok: true, result: { academicYear: 2026, rounds: 185, exams: 422 } })
+  }
+  if (body.action === 'desarquivar_recuperacao') {
+    recovery = recoveryState()
+    return json({ ok: true, result: { academicYear: 2026, rounds: 185, exams: 422 } })
   }
   if (body.action === 'encerrar') {
     current = 2027
@@ -89,6 +111,8 @@ async function type(value: string) {
 beforeEach(async () => {
   current = 2026
   singular = false
+  recovery = null
+  recoveryArchiveFails = false
   posts = []
   refresh.mockClear()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -188,5 +212,73 @@ describe('Configurações: encerrar o ano letivo', () => {
     await act(async () => { button('Reabrir 2026')!.click() })
     await settle()
     expect(posts).toEqual([])
+  })
+})
+
+describe('Configurações: arquivar a recuperação do ano encerrado', () => {
+  async function showRecovery(values: Record<string, unknown> = {}) {
+    current = 2027
+    recovery = { ...recoveryState(), ...values }
+    await act(async () => root.render(<AcademicYearClosingCard key="recuperacao" />))
+    await settle()
+  }
+
+  it('mostra o que vai sair e só libera o botão com a confirmação, com ou sem acento', async () => {
+    await showRecovery()
+    expect(text()).toContain('Recuperação de 2026')
+    expect(text()).toContain('185 lotes de recuperação continuam ativos (63 abertos, 56 impressos), com 422 provas.')
+    expect(text()).toContain('125 correções pendentes de alunos presentes ficam como estão, sem nota.')
+    expect(text()).toContain('as notas de recuperação já corrigidas continuam no histórico dos alunos, nos relatórios e no boletim do Hub')
+
+    const submit = button('Arquivar a recuperação de 2026')!
+    expect(submit.disabled).toBe(true)
+    await type('ARQUIVAR RECUPERAÇÃO 2025')
+    expect(submit.disabled).toBe(true)
+    await type('arquivar recuperacao 2026')
+    expect(submit.disabled).toBe(false)
+    expect(posts).toEqual([])
+  })
+
+  it('arquiva, avisa, atualiza a página e oferece desarquivar com confirmação', async () => {
+    await showRecovery()
+    await type('arquivar recuperacao 2026')
+    await act(async () => { button('Arquivar a recuperação de 2026')!.click() })
+    await settle()
+    expect(posts).toEqual([{ action: 'arquivar_recuperacao', academicYear: 2026, confirmation: 'arquivar recuperacao 2026' }])
+    expect(text()).toContain('Recuperação de 2026 arquivada: 185 lotes e 422 provas saíram da visão ativa.')
+    expect(refresh).toHaveBeenCalled()
+    expect(text()).toContain('A recuperação de 2026 foi arquivada em 16/12/2026 por Diretora (185 lotes, 422 provas).')
+    expect(host.querySelector('form')).toBeNull()
+
+    vi.mocked(window.confirm).mockReturnValueOnce(false)
+    await act(async () => { button('Desarquivar a recuperação de 2026')!.click() })
+    await settle()
+    expect(posts).toHaveLength(1)
+
+    await act(async () => { button('Desarquivar a recuperação de 2026')!.click() })
+    await settle()
+    expect(posts[1]).toEqual({ action: 'desarquivar_recuperacao', academicYear: 2026 })
+    expect(text()).toContain('Recuperação de 2026 desarquivada: 185 lotes e 422 provas voltaram à visão ativa.')
+    expect(button('Arquivar a recuperação de 2026')).toBeDefined()
+  })
+
+  it('usa o singular e mostra o bloqueio no lugar do botão', async () => {
+    await showRecovery({ rounds: 1, roundsByStatus: { impresso: 1 }, exams: 1, pendingCorrections: 1, blockedReason: '1 lote ainda tem prova sendo gerada ou aprovação em andamento. Espere terminar e tente de novo.' })
+    expect(text()).toContain('1 lote de recuperação continua ativo (1 impresso), com 1 prova.')
+    expect(text()).toContain('1 correção pendente de alunos presentes fica como está, sem nota.')
+    expect(text()).toContain('1 lote ainda tem prova sendo gerada')
+    expect(button('Arquivar a recuperação de 2026')).toBeUndefined()
+    expect(host.querySelector('form')).toBeNull()
+  })
+
+  it('se o servidor recusar, mostra o erro e limpa a confirmação', async () => {
+    await showRecovery()
+    recoveryArchiveFails = true
+    await type('ARQUIVAR RECUPERAÇÃO 2026')
+    await act(async () => { button('Arquivar a recuperação de 2026')!.click() })
+    await settle()
+    expect(text()).toContain('1 lote ainda tem prova sendo gerada ou aprovação em andamento.')
+    expect((host.querySelector('form input') as HTMLInputElement).value).toBe('')
+    expect(refresh).not.toHaveBeenCalled()
   })
 })
