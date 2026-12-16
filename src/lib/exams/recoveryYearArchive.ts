@@ -146,6 +146,12 @@ export async function archiveYearRecovery(academicYear: number, actorId: number)
   return db.transaction(async (tx) => {
     await tx.execute(LOCK)
     const current = await readCurrentAcademicYear(tx)
+    // Trava os lotes do ano antes de olhar a fila: gerar provas e pedir
+    // aprovação travam o mesmo lote (recoveryService.ts). Assim, ou o trabalho
+    // entrou antes e o lote aparece ocupado, ou ele vê o lote já arquivado.
+    await tx.select({ id: recoveryRounds.id }).from(recoveryRounds)
+      .where(and(eq(recoveryRounds.academicYear, academicYear), isNull(recoveryRounds.archivedAt)))
+      .for('update')
     // Recalcula dentro da transação: vale o estado no momento do clique.
     const plan = await planRecoveryArchive(academicYear, tx)
     const blocked = recoveryArchiveBlockedReason(academicYear, current.year, plan.busyRoundIds.length)

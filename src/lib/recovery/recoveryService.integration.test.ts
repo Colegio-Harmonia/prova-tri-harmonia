@@ -108,6 +108,14 @@ describe.skipIf(!pgliteInstalled())('prova de recuperação (Postgres real)', { 
     ana = detail.students.find((student) => student.classroomStudentId === 'S1')!
     expect(ana.contentPlan).toEqual([expect.objectContaining({ unitRowIndex: 0, questionCount: 15 })])
 
+    // Lote arquivado enquanto a tela estava aberta: nada entra na fila.
+    const jobsBefore = (await pg.query('select count(*)::int as total from generation_jobs')).rows[0]
+    await pg.query('update recovery_rounds set archived_at=now() where id=$1', [roundId])
+    await expect(service.generatePlanned(updated)).rejects.toMatchObject({ status: 409, message: 'O lote de recuperação foi arquivado.' })
+    expect((await pg.query('select count(*)::int as total from generation_jobs')).rows[0]).toEqual(jobsBefore)
+    expect((await pg.query(`select status from recovery_students where round_id=$1 and classroom_student_id='S1'`, [roundId])).rows[0]).toEqual({ status: 'planejado' })
+    await pg.query('update recovery_rounds set archived_at=null where id=$1', [roundId])
+
     // Gerar: um job da prova formal por aluno, pelo Planejamento, com foco nas fracas.
     expect(await service.generatePlanned(updated)).toEqual({ queued: 1 })
     ana = (await service.roundDetail(updated)).students.find((student) => student.classroomStudentId === 'S1')!
@@ -129,6 +137,13 @@ describe.skipIf(!pgliteInstalled())('prova de recuperação (Postgres real)', { 
     await insertExam(20)
     await service.linkRecoveryExam(ana.id, ana.jobId! + 999, 20)
     expect((await pg.query(`select archived_at is not null as archived from generated_exams where id = 20`)).rows[0]).toEqual({ archived: true })
+    // Prova que chega para um lote arquivado fica arquivada e não é ligada.
+    await insertExam(26)
+    await pg.query('update recovery_rounds set archived_at=now() where id=$1', [roundId])
+    await service.linkRecoveryExam(ana.id, ana.jobId!, 26)
+    expect((await pg.query(`select archived_at is not null as archived from generated_exams where id = 26`)).rows[0]).toEqual({ archived: true })
+    expect((await pg.query(`select status, exam_id from recovery_students where id = $1`, [ana.id])).rows[0]).toEqual({ status: 'gerando', exam_id: null })
+    await pg.query('update recovery_rounds set archived_at=null where id=$1', [roundId])
     await insertExam(21)
     await service.linkRecoveryExam(ana.id, ana.jobId!, 21)
     expect((await service.roundDetail(round)).students.find((student) => student.id === ana.id)).toMatchObject({ status: 'gerada', examId: 21, generation: null })
@@ -248,6 +263,11 @@ describe.skipIf(!pgliteInstalled())('prova de recuperação (Postgres real)', { 
     await service.submitRound(queued, teacher)
     const waiting = await service.getRound(queued.id, coord)
     await expect(service.queueRoundApproval(waiting, teacher)).rejects.toMatchObject({ status: 403 })
+    // Lote arquivado enquanto a tela estava aberta: a aprovação não entra na fila.
+    await pg.query('update recovery_rounds set archived_at=now() where id=$1', [queued.id])
+    await expect(service.queueRoundApproval(waiting, coord)).rejects.toMatchObject({ status: 409, message: 'O lote de recuperação foi arquivado.' })
+    expect((await pg.query('select approval_job from recovery_rounds where id=$1', [queued.id])).rows[0]).toEqual({ approval_job: null })
+    await pg.query('update recovery_rounds set archived_at=null where id=$1', [queued.id])
     await service.queueRoundApproval(waiting, coord)
     let snapshot = await service.getRound(queued.id, coord)
     const jobId = snapshot.approvalJob!.id
