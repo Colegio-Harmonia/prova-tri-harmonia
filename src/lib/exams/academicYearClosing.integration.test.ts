@@ -203,6 +203,7 @@ describe.skipIf(!pgliteInstalled())('encerramento do ano letivo (Postgres real)'
         confirmationText: 'ENCERRAR 2026',
       },
       reopen: null,
+      recovery: null,
     })
     expect(await examState()).toEqual(before)
     expect(await currentYearSetting()).toBeNull()

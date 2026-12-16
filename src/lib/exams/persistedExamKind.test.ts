@@ -15,7 +15,8 @@ describe('exam_kind gravado pela geração', () => {
     expect(uses.length).toBe(inserts.length)
   })
 
-  it('a recuperação troca o tipo pelo fluxo formal e pelo de atividades (lotes antigos)', async () => {
+  // O import de generateExamCore é pesado: no GitHub passou de 5 s (PR #87).
+  it('a recuperação troca o tipo pelo fluxo formal e pelo de atividades (lotes antigos)', { timeout: 30_000 }, async () => {
     const { persistedExamKind } = await import('./generateExamCore')
     expect(persistedExamKind('prova', 'recuperacao')).toBe('recuperacao')
     expect(persistedExamKind('atividade', 'recuperacao')).toBe('recuperacao')

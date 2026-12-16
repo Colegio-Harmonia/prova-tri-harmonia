@@ -360,7 +360,7 @@ export async function diagnoseStudents(round: Round, viewer: Viewer, chapters?: 
 // Marcação, matriz, geração e remoção
 // ---------------------------------------------------------------------------
 
-async function enqueueStudentExam(round: Round, recoveryStudentId: number, contentPlan: RecoveryContentPlanItem[], focusCodes: string[], requestedBy: number) {
+async function studentExamJobPayload(round: Round, recoveryStudentId: number, contentPlan: RecoveryContentPlanItem[], focusCodes: string[]) {
   const { planIds, chapters } = await roundCurriculum(round)
   const problem = validateRecoveryContentPlan(contentPlan, chapters.map((chapter) => chapter.rowIndex), round.questionCount)
   if (problem) throw new RecoveryError(`${problem} Ajuste a matriz do aluno na Conferência (o planejamento pode ter mudado).`, 409)
@@ -381,8 +381,7 @@ async function enqueueStudentExam(round: Round, recoveryStudentId: number, conte
     recoveryStudentId,
   })
   if (!parsed.success) throw new RecoveryError(parsed.error.issues.map((issue) => issue.message).join(' '), 422)
-  const [job] = await db.insert(generationJobs).values({ jobType: 'gerar_prova', payload: parsed.data, requestedBy }).returning({ id: generationJobs.id })
-  return job!.id
+  return parsed.data
 }
 
 /** Prova substituída ou de aluno removido sai das listas sem apagar histórico. */
@@ -495,10 +494,20 @@ export async function generatePlanned(round: Round) {
   assertEditable(round)
   const planned = (await activeStudents(round.id)).filter((student) => student.status === 'planejado')
   if (!planned.length) throw new RecoveryError('Nenhum aluno com matriz pronta para gerar.', 409)
-  for (const student of planned) {
-    const jobId = await enqueueStudentExam(round, student.id, student.contentPlan, focusCodesFor(student.weakSkills), round.createdBy)
-    await db.update(recoveryStudents).set({ status: 'gerando', jobId, examId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, student.id))
-  }
+  const payloads: Array<{ studentId: number; payload: Awaited<ReturnType<typeof studentExamJobPayload>> }> = []
+  for (const student of planned) payloads.push({ studentId: student.id, payload: await studentExamJobPayload(round, student.id, student.contentPlan, focusCodesFor(student.weakSkills)) })
+  // Trava o lote e confere que ele não foi arquivado: o arquivamento da
+  // recuperação do ano (recoveryYearArchive.ts) trava os mesmos lotes, então
+  // ou a fila entra antes (e o arquivamento recusa o lote ocupado) ou o lote
+  // já está arquivado e nada entra na fila.
+  await db.transaction(async tx => {
+    const [current] = await tx.select({ archivedAt: recoveryRounds.archivedAt }).from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (!current || current.archivedAt) throw new RecoveryError('O lote de recuperação foi arquivado.', 409)
+    for (const { studentId, payload } of payloads) {
+      const [job] = await tx.insert(generationJobs).values({ jobType: 'gerar_prova', payload, requestedBy: round.createdBy }).returning({ id: generationJobs.id })
+      await tx.update(recoveryStudents).set({ status: 'gerando', jobId: job!.id, examId: null, updatedAt: new Date() }).where(eq(recoveryStudents.id, studentId))
+    }
+  })
   return { queued: planned.length }
 }
 
@@ -574,6 +583,14 @@ export async function removeStudent(round: Round, recoveryStudentId: number) {
  * própria prova em vez de sobrescrever a atual.
  */
 export async function linkRecoveryExam(recoveryStudentId: number, jobId: number, examId: number) {
+  // Lote arquivado não ganha prova nova: a prova gerada fica arquivada.
+  const [round] = await db.select({ archivedAt: recoveryRounds.archivedAt }).from(recoveryStudents)
+    .innerJoin(recoveryRounds, eq(recoveryRounds.id, recoveryStudents.roundId))
+    .where(eq(recoveryStudents.id, recoveryStudentId))
+  if (round?.archivedAt) {
+    await archiveExam(examId)
+    return
+  }
   const updated = await db.update(recoveryStudents)
     .set({ examId, status: 'gerada', updatedAt: new Date() })
     .where(and(eq(recoveryStudents.id, recoveryStudentId), eq(recoveryStudents.jobId, jobId), eq(recoveryStudents.status, 'gerando')))
@@ -703,6 +720,7 @@ export async function queueRoundApproval(round: Round, viewer: Viewer) {
   if (round.approvalJob?.state === 'pendente') return
   await db.transaction(async tx => {
     const [current] = await tx.select().from(recoveryRounds).where(eq(recoveryRounds.id, round.id)).for('update')
+    if (current?.archivedAt) throw new RecoveryError('O lote de recuperação foi arquivado.', 409)
     if (current?.status !== 'em_aprovacao' || current.submittedAt?.getTime() !== round.submittedAt?.getTime()) {
       throw new RecoveryError('O lote mudou desde o envio. Atualize a página antes de aprovar.', 409)
     }
