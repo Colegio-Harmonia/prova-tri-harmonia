@@ -829,3 +829,33 @@ payload. Rollback: prova-tri:before-bloom-label. Worker não foi recriado.
   (332 provas, 72 atividades, 30 reforços ENEM), 39 com correção em andamento
   (613 correções pendentes), 422 provas de recuperação de 185 lotes ficam
   ativas, 2 planejamentos de 2027, 4.849 resultados ligados.
+
+## Arquivar a recuperação do ano (Direção) em produção — 16/12/2026
+
+- PR #87 mesclado no `main` (merge `ae06f8b`, mesma árvore de `37d98cd`) e
+  publicado por volta das 08h35. Sem migration. Inclui a correção pedida pela
+  revisão automática: gerar provas e pedir aprovação travam o lote e recusam
+  lote arquivado.
+- Imagem de `git archive 37d98cd` em `/home/eduardo/build-37d98cd`, com
+  `docker build --secret id=env_local,...`: `prova-tri:arquivar-recuperacao-37d98cd`.
+- Antes: backup `pg_dump` em
+  `/home/eduardo/backups/prova_tri-antes-arquivar-recuperacao-20261216-083324.dump`
+  (124 MB, índice legível, 54 tabelas), cópia do compose e lista das imagens
+  (mesmo carimbo).
+- **Trocado só o `web`**. `worker`, `scan-worker` e `ocr-worker` seguem em
+  `prova-tri:arquivamento-023186c`; os workers de recuperação seguem nas
+  imagens deles. Eles não precisam da trava nova: o arquivamento recusa lote
+  com trabalho na fila ou aprovação pendente, e depois de arquivado nada novo
+  entra na fila (quem enfileira é o `web`).
+- Rollback: `/home/eduardo/backups/ROLLBACK-arquivar-recuperacao-20261216.txt`
+  (volta o `web` para `prova-tri:encerrar-ano-03c0377`). Se a recuperação já
+  tiver sido arquivada pelo botão, desarquivar antes pela tela, se quiser os
+  lotes de volta.
+- Conferido depois: `web` saudável com 279 MiB, sem erros no log; `/login` 200
+  (local e pelo domínio); `/configuracoes` e `/arquivadas` redirecionam para o
+  login; API 401 sem login (GET e POST). Banco igual antes e depois: 6.346
+  correções, 423 provas ativas, 965 arquivadas, 185 lotes de 2026 não
+  arquivados, ano vigente 2027, 74 linhas de auditoria. Na sessão do usuário
+  (só leitura, nada apertado), o bloco "Recuperação de 2026" mostrou 185 lotes
+  (63 abertos, 56 impressos, 65 aprovados, 1 em aprovação), 422 provas e 125
+  correções pendentes, sem bloqueio.
